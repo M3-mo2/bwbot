@@ -181,8 +181,71 @@ public final class BuyTaskSelfTest {
         }
         check("three refused buys fail with the item in failure()",
                 stateD == TaskState.FAILED && actionsD.buyCalls == 3
-                        && "buy refused: wool".equals(taskD.failure()),
+                        && "shop refused wool".equals(taskD.failure()),
                 "state=" + stateD + " buys=" + actionsD.buyCalls + " reason=" + taskD.failure());
+
+        FakeClock clockF = new FakeClock();
+        FakeSelf selfF = new FakeSelf();
+        selfF.x = shop.x; selfF.y = shop.y; selfF.z = shop.z;
+        FakeInventory invF = new FakeInventory();
+        invF.set("iron_ingot", 4);
+        FakeActions actionsF = new FakeActions();
+        Blackboard bbF = board(clockF, selfF, invF, actionsF, null);
+        BuyTask taskF = new BuyTask();
+        TaskState stateF = taskF.tick(bbF);
+        check("no shop known fails with the required reason",
+                stateF == TaskState.FAILED && "no shop known".equals(taskF.failure()),
+                "state=" + stateF + " reason=" + taskF.failure());
+
+        FakeClock clockG = new FakeClock();
+        FakeSelf selfG = new FakeSelf();
+        selfG.x = shop.x - 4; selfG.y = shop.y; selfG.z = shop.z;
+        FakeInventory invG = new FakeInventory();
+        invG.set("iron_ingot", 4);
+        FakeActions actionsG = new FakeActions();
+        actionsG.openShopResult = true;
+        actionsG.buyResult = true;
+        Blackboard bbG = board(clockG, selfG, invG, actionsG, shop);
+        BuyTask taskG = new BuyTask();
+        TaskState stateG0 = taskG.tick(bbG);
+        clockG.advance(1);
+        TaskState stateG1 = taskG.tick(bbG);
+        check("within 5 blocks opens without walking and buys -> DONE",
+                stateG0 == TaskState.RUNNING && actionsG.stepCalls == 0 && actionsG.openShopCalls == 1
+                        && stateG1 == TaskState.DONE && actionsG.buyCalls == 1,
+                "state0=" + stateG0 + " state1=" + stateG1 + " steps=" + actionsG.stepCalls
+                        + " open=" + actionsG.openShopCalls + " buys=" + actionsG.buyCalls);
+
+        FakeClock clockH = new FakeClock();
+        FakeSelf selfH = new FakeSelf();
+        selfH.x = shop.x; selfH.y = shop.y; selfH.z = shop.z;
+        FakeInventory invH = new FakeInventory();
+        invH.set("iron_ingot", 4);
+        FakeActions actionsH = new FakeActions();
+        actionsH.openShopResult = true;
+        actionsH.buyResult = true;
+        Blackboard bbH = board(clockH, selfH, invH, actionsH, shop);
+        bbH.shop = null;
+        BuyTask taskH = new BuyTask();
+        TaskState stateH0 = taskH.tick(bbH);
+        clockH.advance(1);
+        TaskState stateH1 = taskH.tick(bbH);
+        check("bb.shop null falls back to map.shopKeeper",
+                stateH0 == TaskState.RUNNING && stateH1 == TaskState.DONE && actionsH.buyCalls == 1,
+                "state0=" + stateH0 + " state1=" + stateH1 + " buys=" + actionsH.buyCalls);
+
+        FakeClock clockI = new FakeClock();
+        FakeSelf selfI = new FakeSelf();
+        selfI.x = shop.x; selfI.y = shop.y; selfI.z = shop.z;
+        FakeInventory invI = new FakeInventory();
+        invI.set("iron_ingot", 4);
+        invI.set("wool", 16);
+        FakeActions actionsI = new FakeActions();
+        Blackboard bbI = board(clockI, selfI, invI, actionsI, shop);
+        TaskState stateI = new BuyTask().tick(bbI);
+        check("wool target reached returns DONE without buying",
+                stateI == TaskState.DONE && actionsI.buyCalls == 0 && actionsI.openShopCalls == 0,
+                "state=" + stateI + " buys=" + actionsI.buyCalls + " open=" + actionsI.openShopCalls);
 
         FakeClock clockE = new FakeClock();
         FakeSelf selfE = new FakeSelf();
