@@ -46,6 +46,9 @@ jobs:
       - name: Fetch / rebuild the toolchain
         run: ./tools/fetch-toolchain-1.8.sh
 
+      - name: Prove the toolchain (build + reobf + verify hello18)
+        run: bash tools/hello18/build.sh
+
       - name: Does this commit contain mod sources yet?
         id: have_mod
         run: |

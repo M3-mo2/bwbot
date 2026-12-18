@@ -18,20 +18,23 @@
 Tasks are dispatched one module at a time; each task has a `TASK.md` in the repo with its scope, its interface, and
 what "done" means. A task is closed only when its verification ran and its evidence is pasted in the PR.
 
-| Task | Scope | Depends on |
-|---|---|---|
-| `T00` | toolchain for 1.8 + Forge 11.14.4.1563 | — |
-| `T01` | core loop, blackboard, planner, task API (pure Java) | — |
-| `T02` | A* + movement primitives (pure Java, grid-level) | T01 |
-| `T03` | `McWorldView` + `McInventory` adapter | T00, T01 |
-| `T04` | `McActions`: walk/jump/place/break/attack/GUI-click via real input | T00, T03 |
-| `T05` | `MapProfile` schema + the owner's map, economy catalog | T03 |
-| `T06` | gather + bank tasks | T01, T03, T04, T05 |
-| `T07` | shop task + purchase planner | T06 |
-| `T08` | defence ring task | T07 |
-| `T09` | combat + humaniser | T04 |
-| `T10` | HUD, keybinds, `/bw` command, config | T01 |
-| `T11` | soak harness + trace review | all |
+| Task | Scope | Depends on | Status |
+|---|---|---|---|
+| `T00` | toolchain for 1.8 + Forge 11.14.4.1563 + hello18 proof | — | **done** (CI `mod` job green, run 50337679242) |
+| `T01` | core loop, blackboard, planner, task API (pure Java) | — | **done** (`build-core.sh` ALL CHECKS PASSED) |
+| `T02` | A* + movement primitives (pure Java, grid-level) | T01 | **done** (8 nav checks, no net.minecraft) |
+| `T05` | `MapDiscovery`: bed / generator / shop with confidence | T01 | **done** (11 discovery checks) |
+| `T03` | Forge entry, `McWorldView` + `McInventory` adapter, HUD skeleton | T00, T01 | next |
+| `T04` | `McActions`: keys/aim/place/break/attack/GUI-click as real input | T00, T03 | next |
+| `T06` | gather + bank tasks | T01, T03, T04, T05 | queued |
+| `T07` | shop task + purchase planner | T06 | queued |
+| `T08` | defence ring task | T07 | queued |
+| `T09` | combat + humaniser | T04 | queued |
+| `T10` | keybind R (toggle), `/bw` command, config, HUD state | T01 | queued |
+| `T11` | soak harness + trace review on a server | all | queued |
+
+Note: `T05` was written as the *generic* discovery task (no map profile), because the owner wants the mod to work on
+any server and any map with a single keypress — a hand-written map file is a fallback, not the plan.
 
 ## Non-goals for v1
 
