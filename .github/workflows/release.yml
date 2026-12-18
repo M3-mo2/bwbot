@@ -1,0 +1,41 @@
+name: release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  mod:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Cache the 1.8 toolchain (mapped jars + maps are ~90 MB and never change)
+        uses: actions/cache@v4
+        with:
+          path: |
+            tools/v18
+            tools/mcp
+            tools/jdk8u512-b09
+          key: toolchain-1.8-${{ hashFiles('tools/fetch-toolchain-1.8.sh', 'tools/build_maps18.py') }}
+
+      - name: Fetch / rebuild the toolchain
+        run: ./tools/fetch-toolchain-1.8.sh
+
+      - name: Prove the toolchain (build + reobf + verify hello18)
+        run: bash tools/hello18/build.sh
+
+      - name: Build the mod (compile -> reobf -> verify -> jar)
+        run: ./build.sh
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: build/bwbot-*.jar

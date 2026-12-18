@@ -7,8 +7,9 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-@Mod(modid = "bwbot", name = "BW-Bot", version = "0.1.0")
+@Mod(modid = "bwbot", name = "BW-Bot", version = "0.2.0")
 public class BwBot {
+    public static final String VERSION = "0.2.0";
     private static final Logger LOG = Logger.getLogger("bwbot");
 
     private McAdapter adapter;

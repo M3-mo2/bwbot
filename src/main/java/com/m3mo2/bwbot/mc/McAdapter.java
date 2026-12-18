@@ -1,5 +1,7 @@
 package com.m3mo2.bwbot.mc;
 
+import com.m3mo2.bwbot.BwBot;
+import com.m3mo2.bwbot.Config;
 import com.m3mo2.bwbot.api.Clock;
 import com.m3mo2.bwbot.api.EntityView;
 import com.m3mo2.bwbot.api.MapProfile;
@@ -12,8 +14,10 @@ import com.m3mo2.bwbot.core.TaskFactory;
 import com.m3mo2.bwbot.discovery.DiscoveredMap;
 import com.m3mo2.bwbot.discovery.MapDiscovery;
 import net.minecraft.client.Minecraft;
+import net.minecraft.command.CommandHandler;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
@@ -22,6 +26,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.lwjgl.input.Keyboard;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -38,6 +43,7 @@ public final class McAdapter {
     private static final int DISCOVERY_PERIOD = 100;
 
     private final Minecraft mc = Minecraft.getMinecraft();
+    private final Config config;
     private final McSelfView selfView = new McSelfView(mc);
     private final McWorldView worldView = new McWorldView(mc);
     private final McInventoryView inventoryView = new McInventoryView(mc);
@@ -65,14 +71,44 @@ public final class McAdapter {
     private boolean discoveryPending = true;
     private Vec enabledSpawn;
     private String discoveryHud;
+    private boolean pendingEnabled;
+    private long lastHudTick = Long.MIN_VALUE;
+    private String hudLine;
 
     public McAdapter() {
+        this.config = new Config(mc != null && mc.mcDataDir != null ? mc.mcDataDir : new File("."));
     }
 
     public void register() {
+        registerConfig();
+        registerCommand();
         registerTick();
         registerHud();
         registerKeyBinding();
+    }
+
+    private void registerConfig() {
+        try {
+            config.load();
+            pendingEnabled = config.enabled();
+            applyConfig();
+            LOG.info("[bwbot] config applied enabled=" + config.enabled()
+                    + " maxDegPerTick=" + config.maxDegPerTick()
+                    + " hitGapMin=" + config.hitGapMin()
+                    + " reactionMinMs=" + config.reactionMinMs()
+                    + " reactionMaxMs=" + config.reactionMaxMs());
+        } catch (Throwable t) {
+            LOG.log(Level.SEVERE, "[bwbot] config load failed; using defaults", t);
+        }
+    }
+
+    private void registerCommand() {
+        try {
+            ((CommandHandler) ClientCommandHandler.instance).registerCommand(new BwCommand(this));
+            LOG.info("[bwbot] command registered");
+        } catch (Throwable t) {
+            LOG.log(Level.SEVERE, "[bwbot] command registration failed", t);
+        }
     }
 
     private void registerTick() {
@@ -126,14 +162,12 @@ public final class McAdapter {
         try {
             if (event.type != RenderGameOverlayEvent.ElementType.ALL) return;
             if (bb == null || mc.fontRendererObj == null) return;
-            String text = "bwbot: goal=" + bb.activeGoal
-                    + " enabled=" + bb.enabled
-                    + " iron=" + bb.iron()
-                    + " hp=" + bb.self.health();
-            mc.fontRendererObj.drawStringWithShadow(text, 4.0F, 4.0F, 0xFFFFFF);
-            if (discoveryHud != null) {
-                mc.fontRendererObj.drawStringWithShadow(discoveryHud, 4.0F, 14.0F, 0xFFFFFF);
+            if (lastHudTick == Long.MIN_VALUE || clientTicks - lastHudTick >= 2) {
+                lastHudTick = clientTicks;
+                hudLine = statusLine();
             }
+            if (hudLine == null) hudLine = statusLine();
+            mc.fontRendererObj.drawStringWithShadow(hudLine, 4.0F, 4.0F, 0xFFFFFF);
         } catch (Throwable t) {
             logThrottled("hud failed", t);
         }
@@ -143,8 +177,17 @@ public final class McAdapter {
         try {
             if (toggleKey == null || !toggleKey.isPressed()) return;
             if (bb == null) return;
-            bb.enabled = !bb.enabled;
-            if (bb.enabled) {
+            setEnabled(!bb.enabled);
+        } catch (Throwable t) {
+            logThrottled("toggle failed", t);
+        }
+    }
+
+    void setEnabled(boolean on) {
+        pendingEnabled = on;
+        if (bb != null) {
+            bb.enabled = on;
+            if (on) {
                 enabledSpawn = currentBlockPos();
                 discoveryPending = true;
                 lastDiscoveryTick = Long.MIN_VALUE;
@@ -152,9 +195,51 @@ public final class McAdapter {
                 bb.actions.releaseAll();
                 discoveryPending = false;
             }
-            LOG.info("[bwbot] enabled=" + bb.enabled);
+        } else {
+            discoveryPending = on;
+        }
+        LOG.info("[bwbot] enabled=" + on);
+    }
+
+    void reloadConfig() {
+        try {
+            config.load();
+            applyConfig();
+            setEnabled(config.enabled());
+            LOG.info("[bwbot] config reloaded");
         } catch (Throwable t) {
-            logThrottled("toggle failed", t);
+            LOG.log(Level.SEVERE, "[bwbot] config reload failed; keeping previous settings", t);
+        }
+    }
+
+    private void applyConfig() {
+        actions.setMaxDegPerTick(config.maxDegPerTick());
+        actions.setHitGapMin(config.hitGapMin());
+    }
+
+    String statusLine() {
+        try {
+            if (bb == null) {
+                return "bwbot " + BwBot.VERSION + " | " + (pendingEnabled ? "on" : "off")
+                        + " | goal=- task=none | hp=0 iron=0 | bed=? gen=? shop=? | t=0";
+            }
+            String taskId = loop != null && loop.currentTask() != null
+                    ? loop.currentTask().id() : "none";
+            long onGoal = bb.clock.tick() - bb.activeGoalSince;
+            if (onGoal < 0) onGoal = 0;
+            return "bwbot " + BwBot.VERSION
+                    + " | " + (bb.enabled ? "on" : "off")
+                    + " | goal=" + bb.activeGoal
+                    + " task=" + taskId
+                    + " | hp=" + bb.self.health()
+                    + " iron=" + bb.iron()
+                    + " | bed=" + (bb.bed == null ? "?" : "found")
+                    + " gen=" + (bb.generator == null ? "?" : "found")
+                    + " shop=" + (bb.shop == null ? "?" : "found")
+                    + " | t=" + onGoal;
+        } catch (Throwable t) {
+            logThrottled("status failed", t);
+            return "bwbot " + BwBot.VERSION + " | off | error";
         }
     }
 
@@ -169,8 +254,9 @@ public final class McAdapter {
         actions.setShopKeeper(map.shopKeeper);
         bb = new Blackboard(clock, worldView, selfView, inventoryView, actions, map);
         loop = new BotLoop(bb, new Planner(), new TaskFactory(), log);
+        bb.enabled = pendingEnabled;
         enabledSpawn = new Vec(sx, sy, sz);
-        discoveryPending = true;
+        discoveryPending = pendingEnabled;
         lastDiscoveryTick = Long.MIN_VALUE;
         LOG.info("[bwbot] blackboard ready at spawn " + sx + "," + sy + "," + sz);
     }

@@ -42,6 +42,8 @@ public final class McActions implements Actions {
 
     private long tick;
     private long lastActionTick;
+    private float maxDegPerTick = MAX_DEG_PER_TICK;
+    private int hitGapMin = MIN_HIT_GAP;
     private long lastHitTick = Long.MIN_VALUE;
     private long lastErrorLogTick = -ERROR_LOG_PERIOD;
     private boolean inactive;
@@ -138,8 +140,8 @@ public final class McActions implements Actions {
             }
             float yawDelta = wrapYaw(targetYaw - player.rotationYaw);
             float pitchDelta = targetPitch - player.rotationPitch;
-            float yawStep = clamp(yawDelta, -MAX_DEG_PER_TICK, MAX_DEG_PER_TICK);
-            float pitchStep = clamp(pitchDelta, -MAX_DEG_PER_TICK, MAX_DEG_PER_TICK);
+            float yawStep = clamp(yawDelta, -maxDegPerTick, maxDegPerTick);
+            float pitchStep = clamp(pitchDelta, -maxDegPerTick, maxDegPerTick);
             player.rotationYaw = wrapYaw(player.rotationYaw + yawStep);
             player.rotationPitch = clamp(player.rotationPitch + pitchStep, -90.0F, 90.0F);
             float remainingYaw = Math.abs(wrapYaw(targetYaw - player.rotationYaw));
@@ -348,7 +350,7 @@ public final class McActions implements Actions {
             markAction();
             if (!alive()) return false;
             if (mc.currentScreen != null) return false;
-            if (lastHitTick != Long.MIN_VALUE && tick - lastHitTick < MIN_HIT_GAP) return false;
+            if (lastHitTick != Long.MIN_VALUE && tick - lastHitTick < hitGapMin) return false;
             KeyBinding attackKey = mc.gameSettings.keyBindAttack;
             setKey(attackKey, true);
             KeyBinding.onTick(attackKey.getKeyCode());
@@ -413,6 +415,18 @@ public final class McActions implements Actions {
     /** Position of the discovered shop keeper, used by {@link #openShop()}. */
     public void setShopKeeper(Vec position) {
         this.shopKeeper = position;
+    }
+
+    public void setMaxDegPerTick(float degrees) {
+        if (degrees > 0.0F && !Float.isNaN(degrees) && !Float.isInfinite(degrees)) {
+            this.maxDegPerTick = degrees;
+        }
+    }
+
+    public void setHitGapMin(int ticks) {
+        if (ticks >= 0) {
+            this.hitGapMin = ticks;
+        }
     }
 
     @Override
@@ -503,7 +517,7 @@ public final class McActions implements Actions {
         if (dx * dx + dz * dz < 1.0E-6D) return true;
         float targetYaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
         float delta = wrapYaw(targetYaw - player.rotationYaw);
-        float step = clamp(delta, -MAX_DEG_PER_TICK, MAX_DEG_PER_TICK);
+        float step = clamp(delta, -maxDegPerTick, maxDegPerTick);
         player.rotationYaw = wrapYaw(player.rotationYaw + step);
         return Math.abs(wrapYaw(targetYaw - player.rotationYaw)) <= AIM_DEAD_ZONE;
     }
