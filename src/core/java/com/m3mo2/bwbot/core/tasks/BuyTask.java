@@ -11,7 +11,7 @@ import com.m3mo2.bwbot.core.Walk;
  * Blocks such as wool are bought up to a full stack (16) or until the iron is spent, whichever comes first.
  */
 public final class BuyTask implements Task {
-    private static final double SHOP_RANGE = 3.5;
+    private static final double SHOP_RANGE = 5.0;
     private static final int OPEN_PERIOD = 20;
     private static final int TIMEOUT_TICKS = 300;
     private static final int STACK_TARGET = 16;
@@ -43,7 +43,7 @@ public final class BuyTask implements Task {
 
         Vec shop = bb.shop != null ? bb.shop : (bb.map == null ? null : bb.map.shopKeeper);
         if (shop == null) {
-            failure = "no shop";
+            failure = "no shop known";
             return TaskState.FAILED;
         }
 
@@ -57,14 +57,13 @@ public final class BuyTask implements Task {
             return TaskState.RUNNING;
         }
 
-        String item = chooseItem(bb);
-        if (item == null) return TaskState.DONE;
-        if (!item.equals(lastItem)) {
-            lastItem = item;
-            buyFailures = 0;
-        }
-
         if (!screenOpen) {
+            String item = chooseItem(bb);
+            if (item == null) return TaskState.DONE;
+            if (!item.equals(lastItem)) {
+                lastItem = item;
+                buyFailures = 0;
+            }
             if (!openAttempted || now - lastOpenTick >= OPEN_PERIOD) {
                 openAttempted = true;
                 lastOpenTick = now;
@@ -75,13 +74,18 @@ public final class BuyTask implements Task {
             return TaskState.RUNNING;
         }
 
-        if (bb.actions.buy(item)) {
+        if (lastItem == null) return TaskState.DONE;
+        if (bb.actions.buy(lastItem)) {
             buyFailures = 0;
+            screenOpen = false;
             return TaskState.DONE;
         }
+        if (bb.actions.buyPending()) return TaskState.RUNNING;
         buyFailures++;
+        screenOpen = false;
+        openAttempted = false;
         if (buyFailures >= BUY_REFUSED_LIMIT) {
-            failure = "buy refused: " + item;
+            failure = "shop refused " + lastItem;
             return TaskState.FAILED;
         }
         return TaskState.RUNNING;

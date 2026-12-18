@@ -20,8 +20,10 @@ import net.minecraft.util.BlockPos;
 import net.minecraft.world.World;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -34,12 +36,15 @@ public final class McActions implements Actions {
     private static final int REPATH_PERIOD = 20;
     private static final int INACTIVITY_TICKS = 100;
     private static final long ERROR_LOG_PERIOD = 100L;
-    private static final int SLOT_QUICK_MOVE = 1;
+    private static final int SHOP_OPEN_WAIT_TICKS = 15;
+    private static final int SHOP_OPEN_MAX_ATTEMPTS = 3;
+    private static final int BUY_CONFIRM_TICKS = 5;
     private static final Logger LOG = Logger.getLogger("bwbot");
 
     private final Minecraft mc;
     private final WorldView world;
     private final Pathfinder pathfinder;
+    private final McInventoryView inventoryView;
 
     private long tick;
     private long lastActionTick;
@@ -72,12 +77,22 @@ public final class McActions implements Actions {
     private boolean pendingClick;
     private int pendingClickSlot = -1;
     private Vec shopKeeper;
-    private long shopUseTick = Long.MIN_VALUE;
+    private final Map<String, Integer> shopPrices = new HashMap<String, Integer>();
+    private boolean shopOpening;
+    private boolean shopAttemptActive;
+    private int shopAttemptNumber;
+    private long shopAttemptTick;
+    private boolean buyPending;
+    private String buyPendingItem;
+    private String buyPendingNorm;
+    private int buyPendingBefore;
+    private long buyPendingTick;
 
     public McActions(Minecraft mc, WorldView world) {
         this.mc = mc;
         this.world = world;
         this.pathfinder = new Pathfinder(world);
+        this.inventoryView = new McInventoryView(mc);
     }
 
     public void tickActions() {
@@ -100,6 +115,7 @@ public final class McActions implements Actions {
                 setKey(mc.gameSettings.keyBindAttack, false);
                 attackOneShot = false;
             }
+            advanceShopOpen();
             if (!inactive && tick - lastActionTick >= INACTIVITY_TICKS) {
                 inactive = true;
                 releaseAll();
@@ -381,17 +397,67 @@ public final class McActions implements Actions {
     public boolean buy(String item) {
         try {
             markAction();
-            if (!alive()) return false;
+            if (item == null) {
+                logBuy("null", "slot not found");
+                return false;
+            }
+            if (!alive()) {
+                logBuy(item, "slot not found");
+                return false;
+            }
+            if (buyPending) {
+                if (tick - buyPendingTick < BUY_CONFIRM_TICKS) {
+                    return false;
+                }
+                EntityPlayerSP player = player();
+                if (player != null) {
+                    player.closeScreen();
+                }
+                int after = inventoryView.count(buyPendingNorm);
+                int before = buyPendingBefore;
+                String bought = buyPendingItem;
+                clearBuyPending();
+                if (after <= before) {
+                    logBuy(bought, "refused");
+                    return false;
+                }
+                return true;
+            }
             GuiScreen screen = mc.currentScreen;
-            if (screen == null) return false;
-            if (!(screen instanceof GuiContainer)) return false;
+            if (!(screen instanceof GuiContainer)) {
+                logBuy(item, "slot not found");
+                return false;
+            }
             Container container = ((GuiContainer) screen).inventorySlots;
-            if (container == null || container.inventorySlots == null) return false;
+            if (container == null || container.inventorySlots == null) {
+                logBuy(item, "slot not found");
+                return false;
+            }
             PlayerControllerMP controller = mc.playerController;
-            if (controller == null) return false;
+            if (controller == null) {
+                logBuy(item, "slot not found");
+                return false;
+            }
             EntityPlayerSP player = mc.thePlayer;
-            if (item == null) return false;
-            String wanted = item.toLowerCase(Locale.ROOT);
+            if (player == null) {
+                logBuy(item, "slot not found");
+                return false;
+            }
+            String normalized = normalize(item);
+            if (normalized == null) {
+                logBuy(item, "slot not found");
+                return false;
+            }
+            String wanted = normalized.toLowerCase(Locale.ROOT);
+            Integer price = shopPrices.get(wanted);
+            if (price == null) {
+                price = shopPrices.get(item);
+            }
+            int iron = inventoryView.count("iron_ingot");
+            if (price != null && iron < price.intValue()) {
+                logBuy(item, "no iron");
+                return false;
+            }
             String wantedSpaced = wanted.replace('_', ' ');
             Slot match = null;
             List slots = container.inventorySlots;
@@ -404,31 +470,50 @@ public final class McActions implements Actions {
                 if (stack == null) continue;
                 String display = stack.getDisplayName();
                 if (display == null) continue;
-                String lower = display.toLowerCase(Locale.ROOT);
-                if (lower.contains(wanted) || lower.contains(wantedSpaced)) {
+                String cleaned = stripColorCodes(display).toLowerCase(Locale.ROOT);
+                if (cleaned.contains(wanted) || cleaned.contains(wantedSpaced)) {
                     match = slot;
                     break;
                 }
             }
-            if (match == null) return false;
-            pendingClick = true;
-            pendingClickSlot = match.slotNumber;
-            controller.windowClick(container.windowId, match.slotNumber, 0, SLOT_QUICK_MOVE, player);
-            pendingClick = false;
-            pendingClickSlot = -1;
-            mc.displayGuiScreen(null);
-            return true;
+            if (match == null) {
+                logBuy(item, "slot not found");
+                return false;
+            }
+            int before = inventoryView.count(normalized);
+            controller.windowClick(container.windowId, match.slotNumber, 0, 0, player);
+            buyPending = true;
+            buyPendingItem = item;
+            buyPendingNorm = normalized;
+            buyPendingBefore = before;
+            buyPendingTick = tick;
+            return false;
         } catch (Throwable t) {
-            pendingClick = false;
-            pendingClickSlot = -1;
+            String failedItem = buyPending ? buyPendingItem : item;
+            if (failedItem == null) failedItem = "null";
+            clearBuyPending();
+            logBuy(failedItem, "refused");
             logError("buy", t);
             return false;
         }
     }
 
+    @Override
+    public boolean buyPending() {
+        return buyPending;
+    }
+
     /** Position of the discovered shop keeper, used by {@link #openShop()}. */
     public void setShopKeeper(Vec position) {
         this.shopKeeper = position;
+    }
+
+    /** Prices from the active map profile, used to refuse purchases we cannot afford before clicking. */
+    public void setPrices(Map<String, Integer> prices) {
+        shopPrices.clear();
+        if (prices != null) {
+            shopPrices.putAll(prices);
+        }
     }
 
     public void setMaxDegPerTick(float degrees) {
@@ -448,25 +533,126 @@ public final class McActions implements Actions {
         try {
             markAction();
             if (!alive()) return false;
-            if (shopUseTick != Long.MIN_VALUE) {
-                boolean open = mc.currentScreen instanceof GuiContainer;
-                shopUseTick = Long.MIN_VALUE;
-                return open;
+            GuiScreen screen = mc.currentScreen;
+            if (screen instanceof GuiContainer) {
+                if (shopOpening) {
+                    if (shopAttemptActive && shopAttemptNumber > 0) {
+                        logShopAttempt(shopAttemptNumber, true);
+                    }
+                    resetShopOpen();
+                }
+                return true;
             }
-            if (mc.currentScreen != null) {
-                return mc.currentScreen instanceof GuiContainer;
+            if (screen != null) {
+                return false;
             }
-            Vec shop = shopKeeper;
-            if (shop == null) return false;
-            if (!aimAt(shop.x + 0.5D, shop.y + 1.0D, shop.z + 0.5D)) return false;
-            setKey(mc.gameSettings.keyBindUseItem, true);
-            useOneShot = true;
-            shopUseTick = tick;
-            return false;
+            if (!shopOpening) {
+                shopOpening = true;
+                shopAttemptActive = false;
+                shopAttemptNumber = 0;
+                shopAttemptTick = 0L;
+            }
+            advanceShopOpen();
+            return mc.currentScreen instanceof GuiContainer;
         } catch (Throwable t) {
             logError("openShop", t);
             return false;
         }
+    }
+
+    private void advanceShopOpen() {
+        if (!shopOpening) return;
+        EntityPlayerSP player = player();
+        if (player == null || player.isDead) {
+            resetShopOpen();
+            return;
+        }
+        GuiScreen screen = mc.currentScreen;
+        if (screen instanceof GuiContainer) {
+            if (shopAttemptActive && shopAttemptNumber > 0) {
+                logShopAttempt(shopAttemptNumber, true);
+            }
+            resetShopOpen();
+            return;
+        }
+        if (screen != null) {
+            if (shopAttemptActive && shopAttemptNumber > 0) {
+                logShopAttempt(shopAttemptNumber, false);
+            }
+            resetShopOpen();
+            return;
+        }
+        if (shopAttemptActive) {
+            if (tick - shopAttemptTick < SHOP_OPEN_WAIT_TICKS) {
+                return;
+            }
+            logShopAttempt(shopAttemptNumber, false);
+            shopAttemptActive = false;
+            if (shopAttemptNumber >= SHOP_OPEN_MAX_ATTEMPTS) {
+                resetShopOpen();
+                return;
+            }
+            startShopAttempt();
+            return;
+        }
+        startShopAttempt();
+    }
+
+    private void startShopAttempt() {
+        if (shopAttemptNumber >= SHOP_OPEN_MAX_ATTEMPTS) {
+            resetShopOpen();
+            return;
+        }
+        Vec shop = shopKeeper;
+        if (shop == null) {
+            resetShopOpen();
+            return;
+        }
+        if (!aimAt(shop.x + 0.5D, shop.y + 1.0D, shop.z + 0.5D)) {
+            return;
+        }
+        shopAttemptNumber++;
+        shopAttemptActive = true;
+        shopAttemptTick = tick;
+        setKey(mc.gameSettings.keyBindUseItem, true);
+        useOneShot = true;
+    }
+
+    private void resetShopOpen() {
+        shopOpening = false;
+        shopAttemptActive = false;
+        shopAttemptNumber = 0;
+        shopAttemptTick = 0L;
+    }
+
+    private void logShopAttempt(int attempt, boolean open) {
+        LOG.info("[bwbot] shop open attempt " + attempt + " \u2192 " + (open ? "open" : "closed"));
+    }
+
+    private void logBuy(String item, String reason) {
+        LOG.info("[bwbot] buy " + item + ": " + reason);
+    }
+
+    private void clearBuyPending() {
+        buyPending = false;
+        buyPendingItem = null;
+        buyPendingNorm = null;
+        buyPendingBefore = 0;
+        buyPendingTick = 0L;
+    }
+
+    private static String stripColorCodes(String text) {
+        if (text == null) return "";
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\u00A7') {
+                i++;
+                continue;
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 
     @Override
@@ -503,7 +689,18 @@ public final class McActions implements Actions {
             jumpOneShot = false;
             useOneShot = false;
             attackOneShot = false;
-            shopUseTick = Long.MIN_VALUE;
+            boolean wasBuying = buyPending;
+            clearBuyPending();
+            resetShopOpen();
+            if (wasBuying) {
+                try {
+                    EntityPlayerSP player = player();
+                    if (player != null && mc.currentScreen instanceof GuiContainer) {
+                        player.closeScreen();
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
         } catch (Throwable ignored) {
         }
     }

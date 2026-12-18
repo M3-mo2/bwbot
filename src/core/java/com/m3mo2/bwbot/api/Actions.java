@@ -26,6 +26,9 @@ public interface Actions {
     /** Open the shop keeper's GUI and buy one unit of {@code item}; false when it cannot be afforded. */
     boolean buy(String item);
 
+    /** True while a purchase click is waiting for the server to update the inventory. */
+    default boolean buyPending() { return false; }
+
     /** Aim at the shop keeper and press use once; true when a container screen is open on the following tick. */
     default boolean openShop() { return false; }
 
