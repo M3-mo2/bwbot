@@ -1,0 +1,16 @@
+[
+{
+  "modid": "hello18",
+  "name": "hello18",
+  "description": "Toolchain smoke test for Minecraft 1.8 + Forge 11.14.4.1563.",
+  "version": "0.0.1",
+  "mcversion": "1.8",
+  "url": "",
+  "updateUrl": "",
+  "authorList": ["MoHaMeD"],
+  "credits": "",
+  "logoFile": "",
+  "screenshots": [],
+  "dependencies": []
+}
+]
