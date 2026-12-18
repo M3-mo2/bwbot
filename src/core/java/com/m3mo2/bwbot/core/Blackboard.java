@@ -8,6 +8,8 @@ import com.m3mo2.bwbot.api.MapProfile;
 import com.m3mo2.bwbot.api.SelfView;
 import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
+import com.m3mo2.bwbot.core.model.BedStatus;
+import com.m3mo2.bwbot.core.model.WorldModel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +38,14 @@ public final class Blackboard {
     public boolean generatorHasLoot;
     public boolean bedExposed;
     public int bedLayersBuilt;
+
+    /** Map analysis mirrored by the adapter, null before the first discovery run. */
+    public WorldModel model;
+    public BedStatus bedStatus = BedStatus.UNKNOWN;
+    /** Enemy bed candidates (bed blocks outside our base), filled by the adapter from {@link #model}. */
+    public List<Vec> enemyBeds = new ArrayList<Vec>();
+    /** Explicit mission name, null/empty/"auto" = normal arbiter. */
+    public String mission;
 
     // ---- profile knobs (docs/SPEC.md) ----------------------------------------------------------------------
     public int keepIron = 12;

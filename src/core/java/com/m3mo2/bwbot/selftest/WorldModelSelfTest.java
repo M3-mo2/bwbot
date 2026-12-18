@@ -116,6 +116,17 @@ public final class WorldModelSelfTest {
         WorldModel m5 = WorldModel.scan(w5, spawn, Collections.<EntityView>emptyList(), 60);
         check("5-cell pillar is not an island", m5.islands.size() == 1, "islands=" + m5.islands.size());
 
+        // 6) enemy bed candidates exclude the bed on our own base island
+        FakeWorld w6 = new FakeWorld();
+        w6.island(-10, 10, -10, 10, 63);
+        w6.island(35, 45, -5, 5, 63);
+        w6.blocks.put("0,64,0", "bed");
+        w6.blocks.put("40,64,0", "bed");
+        WorldModel m6 = WorldModel.scan(w6, spawn, Collections.<EntityView>emptyList(), 60);
+        check("enemy bed candidate outside base only", m6.enemyBeds.size() == 1
+                && m6.enemyBeds.get(0).x == 40 && m6.enemyBeds.get(0).z == 0,
+                "enemyBeds=" + m6.enemyBeds);
+
         return failures;
     }
 

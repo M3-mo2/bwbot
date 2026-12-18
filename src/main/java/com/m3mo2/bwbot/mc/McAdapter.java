@@ -11,6 +11,7 @@ import com.m3mo2.bwbot.core.BotLoop;
 import com.m3mo2.bwbot.core.Log;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.TaskFactory;
+import com.m3mo2.bwbot.core.model.WorldModel;
 import com.m3mo2.bwbot.core.tasks.DefendTask;
 import com.m3mo2.bwbot.discovery.DiscoveredMap;
 import com.m3mo2.bwbot.discovery.MapDiscovery;
@@ -291,6 +292,10 @@ public final class McAdapter {
         bb.bed = found.bed;
         bb.generator = found.generator;
         bb.shop = found.shopKeeper;
+        bb.model = WorldModel.scan(worldView, spawn, bb.enemies, DISCOVERY_RADIUS);
+        bb.bedStatus = WorldModel.bedStatus(worldView, found.bed);
+        bb.enemyBeds.clear();
+        bb.enemyBeds.addAll(bb.model.enemyBeds);
         actions.setShopKeeper(found.shopKeeper);
         MapProfile discovered = buildProfile("discovered", spawn, found.bed, found.generator, found.shopKeeper);
         bb.map = discovered;
@@ -324,6 +329,7 @@ public final class McAdapter {
     private void updateLiveFlags() {
         try {
             if (bb == null) return;
+            bb.bedStatus = WorldModel.bedStatus(worldView, bb.bed);
             int filled = 0;
             int total = 0;
             if (bb.bed != null) {
