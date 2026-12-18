@@ -21,6 +21,21 @@ MC_VER="1.8"
 
 need() { command -v "$1" >/dev/null || { echo "missing $1"; exit 1; }; }
 need curl; need unzip; need python3
+# Download a file only when it is missing OR is not a valid archive: a rate-limited or truncated response used to
+# be saved once and then fail every later run with "error in opening zip file".
+fetch_valid() {
+  url="$1"; dest="$2"
+  if [ -f "$dest" ] && unzip -tq "$dest" >/dev/null 2>&1; then return 0; fi
+  for attempt in 1 2 3 4; do
+    curl -fsSL --retry 3 -o "$dest" "$url" || true
+    if [ -f "$dest" ] && unzip -tq "$dest" >/dev/null 2>&1; then return 0; fi
+    echo "[toolchain] retry $attempt for $url" >&2
+    sleep 3
+  done
+  echo "[toolchain] ERROR: could not download $url" >&2
+  return 1
+}
+
 # java is not assumed on the host: JDK 8 is downloaded below and used explicitly.
 
 # ---- 1. JDK 8 (javac, not just a JRE) ---------------------------------------------------------------------
@@ -77,14 +92,10 @@ if [ ! -f "$T/mcp/methods.csv" ]; then
 fi
 
 # ---- 5. FART (the official remapper) and compile-time libraries -------------------------------------------
-[ -f "$T/fart.jar" ] || curl -sL -o "$T/fart.jar" \
-  "https://maven.minecraftforge.net/net/minecraftforge/ForgeAutoRenamingTool/1.0.6/ForgeAutoRenamingTool-1.0.6-all.jar"
-[ -f "$T/guava.jar" ] || curl -sL -o "$T/guava.jar" \
-  "https://repo1.maven.org/maven2/com/google/guava/guava/17.0/guava-17.0.jar"
-[ -f "$T/lwjgl.jar" ] || curl -sL -o "$T/lwjgl.jar" \
-  "https://repo1.maven.org/maven2/org/lwjgl/lwjgl/lwjgl/2.9.1/lwjgl-2.9.1.jar"
-[ -f "$T/lwjgl_util.jar" ] || curl -sL -o "$T/lwjgl_util.jar" \
-  "https://repo1.maven.org/maven2/org/lwjgl/lwjgl/lwjgl_util/2.9.1/lwjgl_util-2.9.1.jar"
+fetch_valid "https://maven.minecraftforge.net/net/minecraftforge/ForgeAutoRenamingTool/1.0.6/ForgeAutoRenamingTool-1.0.6-all.jar" "$T/fart.jar"
+fetch_valid "https://repo1.maven.org/maven2/com/google/guava/guava/17.0/guava-17.0.jar" "$T/guava.jar"
+fetch_valid "https://repo1.maven.org/maven2/org/lwjgl/lwjgl/lwjgl/2.9.1/lwjgl-2.9.1.jar" "$T/lwjgl.jar"
+fetch_valid "https://repo1.maven.org/maven2/org/lwjgl/lwjgl/lwjgl_util/2.9.1/lwjgl_util-2.9.1.jar" "$T/lwjgl_util.jar"
 
 # ---- 6. obf -> SRG from the lzma Forge ships --------------------------------------------------------------
 if [ ! -f "$V18/deobf18.srg" ]; then
