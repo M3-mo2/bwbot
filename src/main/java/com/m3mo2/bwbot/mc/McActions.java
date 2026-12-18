@@ -19,6 +19,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.BlockPos;
 import net.minecraft.world.World;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.logging.Level;
@@ -197,6 +198,16 @@ public final class McActions implements Actions {
                 hasPathTarget = false;
                 return true;
             }
+            if (!com.m3mo2.bwbot.core.Walk.standable(world, x, y, z)) {
+                com.m3mo2.bwbot.api.Vec stand = com.m3mo2.bwbot.core.Walk.near(world, x, y, z, 2);
+                if (stand == null) {
+                    lastPathLen = 0;
+                    lastWhy = "no standable cell near " + x + "," + y + "," + z;
+                    releaseMovement();
+                    return false;
+                }
+                x = stand.x; y = stand.y; z = stand.z;
+            }
             if (!hasPathTarget || pathTargetX != x || pathTargetY != y || pathTargetZ != z) {
                 hasPathTarget = true;
                 pathTargetX = x;
@@ -215,10 +226,13 @@ public final class McActions implements Actions {
                     return false;
                 }
             }
+            lastPathLen = path == null ? 0 : path.size();
             if (path == null || path.isEmpty() || pathIndex >= path.size()) {
+                lastWhy = "no path to " + x + "," + y + "," + z;
                 releaseMovement();
                 return false;
             }
+            lastWhy = "walking";
             Step step = path.get(pathIndex);
             if (reachedStep(player, step)) {
                 pathIndex++;
@@ -473,6 +487,9 @@ public final class McActions implements Actions {
                 }
             } catch (Throwable ignored) {
             }
+            for (KeyBinding k : new ArrayList<KeyBinding>(owned)) {
+                releaseKey(k);
+            }
             path = null;
             pathIndex = 0;
             hasPathTarget = false;
@@ -565,9 +582,15 @@ public final class McActions implements Actions {
         return mc == null ? null : mc.thePlayer;
     }
 
+    /** Keys the bot is holding right now. Anything else belongs to the player and must never be touched. */
+    private final java.util.Set<KeyBinding> owned = new java.util.HashSet<KeyBinding>();
+    private int lastPathLen;
+    private String lastWhy = "idle";
+
     private void setKey(KeyBinding key, boolean down) {
         if (key == null) return;
         if (down) {
+            owned.add(key);
             KeyBinding.setKeyBindState(key.getKeyCode(), true);
         } else {
             releaseKey(key);
@@ -577,12 +600,15 @@ public final class McActions implements Actions {
     private void releaseKey(KeyBinding key) {
         try {
             if (key == null) return;
+            if (!owned.remove(key)) return;
             KeyBinding.setKeyBindState(key.getKeyCode(), false);
-            while (key.isPressed()) {
-            }
         } catch (Throwable ignored) {
         }
     }
+
+    public int pathLength() { return lastPathLen; }
+
+    public String why() { return lastWhy; }
 
     private void logError(String what, Throwable t) {
         try {

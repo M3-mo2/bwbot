@@ -16,9 +16,17 @@ public final class MapProfile {
     /** item id -> iron price (gold priced items are marked with the catalogue, not here). */
     public final Map<String, Integer> prices;
     public final List<String> purchaseOrder;
+    /** How many items one purchase gives (bedwars: wool = 4 iron -> 16 blocks). Missing key = 1. */
+    public final Map<String, Integer> bundleQty;
 
     public MapProfile(String name, Vec spawn, Vec bed, Vec teamGenerator, Vec shopKeeper, String rushSide,
                       Map<String, Integer> prices, List<String> purchaseOrder) {
+        this(name, spawn, bed, teamGenerator, shopKeeper, rushSide, prices, purchaseOrder,
+                Collections.<String, Integer>emptyMap());
+    }
+
+    public MapProfile(String name, Vec spawn, Vec bed, Vec teamGenerator, Vec shopKeeper, String rushSide,
+                      Map<String, Integer> prices, List<String> purchaseOrder, Map<String, Integer> bundleQty) {
         this.name = name;
         this.spawn = spawn;
         this.bed = bed;
@@ -27,5 +35,6 @@ public final class MapProfile {
         this.rushSide = rushSide;
         this.prices = Collections.unmodifiableMap(prices);
         this.purchaseOrder = Collections.unmodifiableList(purchaseOrder);
+        this.bundleQty = Collections.unmodifiableMap(bundleQty);
     }
 }

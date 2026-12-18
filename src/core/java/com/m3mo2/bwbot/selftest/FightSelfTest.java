@@ -32,7 +32,7 @@ public final class FightSelfTest {
 
     static final class FakeWorld implements WorldView {
         @Override public String blockId(int x, int y, int z) { return "air"; }
-        @Override public boolean isAir(int x, int y, int z) { return true; }
+        @Override public boolean isAir(int x, int y, int z) { return y >= 64; }
         @Override public boolean canModify(int x, int y, int z) { return true; }
         @Override public boolean isSolid(int x, int y, int z) { return false; }
     }

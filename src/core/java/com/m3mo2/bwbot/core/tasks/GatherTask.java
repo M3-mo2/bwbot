@@ -4,6 +4,7 @@ import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.core.Blackboard;
 import com.m3mo2.bwbot.core.Task;
 import com.m3mo2.bwbot.core.TaskState;
+import com.m3mo2.bwbot.core.Walk;
 
 /**
  * Walks to the team generator and waits on it until the target amount of iron is collected. The server picks up
@@ -56,7 +57,13 @@ public final class GatherTask implements Task {
 
         double distance = gen.distanceTo(bb.self.x(), bb.self.y(), bb.self.z());
         if (distance > ARRIVAL_DISTANCE) {
-            bb.actions.stepToward(gen.x, gen.y, gen.z);
+            // The generator is a marker block, not a place to stand: walk to the cell in front of it.
+            Vec stand = Walk.near(bb.world, gen.x, gen.y, gen.z, 2);
+            if (stand == null) {
+                failure = "no standable cell at generator " + gen;
+                return TaskState.FAILED;
+            }
+            bb.actions.stepToward(stand.x, stand.y, stand.z);
         } else {
             bb.actions.aimAt(gen.x + 0.5, gen.y + 0.5, gen.z + 0.5);
         }

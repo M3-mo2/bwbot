@@ -31,13 +31,13 @@ public final class DefendTaskSelfTest {
     static final class FakeWorld implements WorldView {
         final Set<String> filled = new HashSet<String>();
         @Override public String blockId(int x, int y, int z) { return isAir(x, y, z) ? "air" : "wool"; }
-        @Override public boolean isAir(int x, int y, int z) { return !filled.contains(x + "," + y + "," + z); }
+        @Override public boolean isAir(int x, int y, int z) { return y >= 64 && !filled.contains(x + "," + y + "," + z); }
         @Override public boolean canModify(int x, int y, int z) { return true; }
         @Override public boolean isSolid(int x, int y, int z) { return false; }
     }
 
     static final class FakeSelf implements SelfView {
-        double x = 0, y = 64, z = 0;
+        double x = 4.5, y = 64, z = 2.5;
         @Override public double x() { return x; }
         @Override public double y() { return y; }
         @Override public double z() { return z; }

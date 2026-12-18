@@ -1,10 +1,12 @@
 package com.m3mo2.bwbot.core.tasks;
 
 import com.m3mo2.bwbot.api.EntityView;
+import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.core.Blackboard;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.Task;
 import com.m3mo2.bwbot.core.TaskState;
+import com.m3mo2.bwbot.core.Walk;
 import com.m3mo2.bwbot.human.Humanizer;
 
 import java.util.Random;
@@ -83,6 +85,11 @@ public final class FightTask implements Task {
             return TaskState.FAILED;
         }
 
+        if (distance > 3.0) {
+            Vec stand = Walk.near(bb.world, (int) Math.floor(target.x()), (int) Math.floor(target.y()),
+                    (int) Math.floor(target.z()), 2);
+            if (stand != null) bb.actions.stepToward(stand.x, stand.y, stand.z);
+        }
         if (now >= strafeFlipTick) {
             strafeSide = -strafeSide;
             strafeFlipTick = now + humanizer.strafeFlipTicks();

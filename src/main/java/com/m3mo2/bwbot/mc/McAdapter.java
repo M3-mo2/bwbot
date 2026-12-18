@@ -11,9 +11,11 @@ import com.m3mo2.bwbot.core.BotLoop;
 import com.m3mo2.bwbot.core.Log;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.TaskFactory;
+import com.m3mo2.bwbot.core.tasks.DefendTask;
 import com.m3mo2.bwbot.discovery.DiscoveredMap;
 import com.m3mo2.bwbot.discovery.MapDiscovery;
 import net.minecraft.client.Minecraft;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.command.CommandHandler;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.settings.KeyBinding;
@@ -151,7 +153,9 @@ public final class McAdapter {
             if (bb == null || loop == null) return;
             refreshEnemies();
             maybeDiscover();
+            updateLiveFlags();
             loop.tick();
+            maybeDiag();
         } catch (Throwable t) {
             logThrottled("tick failed", t);
         }
@@ -236,6 +240,9 @@ public final class McAdapter {
                     + " | bed=" + (bb.bed == null ? "?" : "found")
                     + " gen=" + (bb.generator == null ? "?" : "found")
                     + " shop=" + (bb.shop == null ? "?" : "found")
+                    + " wool=" + bb.inventory.count("wool")
+                    + " ring=" + bb.bedLayersBuilt + "/" + bb.plannedBedLayers
+                    + " path=" + actions.pathLength()
                     + " | t=" + onGoal;
         } catch (Throwable t) {
             logThrottled("status failed", t);
@@ -292,11 +299,10 @@ public final class McAdapter {
                 + "/" + confidence(found.shopConfidence));
 
         if (found.bed == null || found.generator == null) {
-            bb.enabled = false;
-            bb.actions.releaseAll();
             String missing = found.bed == null && found.generator == null ? "bed and generator"
                     : (found.bed == null ? "bed" : "generator");
-            LOG.info("[bwbot] discovery missing " + missing + " - staying disabled; " + discoveryHud);
+            // Stay enabled: discovery retries every DISCOVERY_PERIOD, and one landmark is still useful.
+            LOG.info("[bwbot] discovery missing " + missing + " - still trying; " + discoveryHud);
         }
     }
 
@@ -305,7 +311,68 @@ public final class McAdapter {
         prices.put("wool", Integer.valueOf(4));
         prices.put("stone_sword", Integer.valueOf(10));
         List<String> purchaseOrder = new ArrayList<String>(Arrays.asList("wool", "stone_sword"));
-        return new MapProfile(name, spawn, bed, generator, shopKeeper, "unknown", prices, purchaseOrder);
+        Map<String, Integer> bundles = new HashMap<String, Integer>();
+        bundles.put("wool", Integer.valueOf(16));   // 4 iron buys 16 wool on bedwars shops
+        bundles.put("stone_sword", Integer.valueOf(1));
+        return new MapProfile(name, spawn, bed, generator, shopKeeper, "unknown", prices, purchaseOrder, bundles);
+    }
+
+    /** Writes the live world state the planner reads: bed ring coverage and loot on the generator. */
+    private void updateLiveFlags() {
+        try {
+            if (bb == null) return;
+            int filled = 0;
+            if (bb.bed != null) {
+                List<int[]> ring = DefendTask.ring(bb.bed, "north");
+                for (int i = 0; i < ring.size(); i++) {
+                    int[] c = ring.get(i);
+                    if (!worldView.isAir(c[0], c[1], c[2])) filled++;
+                }
+            }
+            bb.bedLayersBuilt = filled >= 8 ? bb.plannedBedLayers : (filled >= 4 ? 1 : 0);
+            bb.bedExposed = bb.bed != null && bb.bedLayersBuilt < bb.plannedBedLayers;
+            bb.generatorHasLoot = bb.generator != null && lootNearGenerator(bb.generator);
+        } catch (Throwable t) {
+            logThrottled("live flags failed", t);
+        }
+    }
+
+    private boolean lootNearGenerator(Vec gen) {
+        try {
+            if (mc.theWorld == null) return false;
+            double gx = gen.x + 0.5D, gy = gen.y + 0.5D, gz = gen.z + 0.5D;
+            List<?> entities = mc.theWorld.loadedEntityList;
+            for (int i = 0; i < entities.size(); i++) {
+                Object o = entities.get(i);
+                if (!(o instanceof EntityItem)) continue;
+                EntityItem item = (EntityItem) o;
+                if (item.isDead) continue;
+                double dx = item.posX - gx, dy = item.posY - gy, dz = item.posZ - gz;
+                if (dx * dx + dy * dy + dz * dz <= 25.0D) return true;
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** One diagnostic line every 40 ticks, so a user log says WHY the bot is standing still. */
+    private void maybeDiag() {
+        try {
+            if (bb == null || !bb.enabled) return;
+            if (clientTicks % 40L != 0L) return;
+            String taskId = loop != null && loop.currentTask() != null ? loop.currentTask().id() : "none";
+            String why = loop != null && loop.currentTask() != null && loop.currentTask().failure() != null
+                    ? loop.currentTask().failure() : actions.why();
+            log.line("diag goal=" + bb.activeGoal + " task=" + taskId
+                    + " pos=" + Math.round(bb.self.x()) + "," + Math.round(bb.self.y()) + "," + Math.round(bb.self.z())
+                    + " iron=" + bb.iron() + " wool=" + bb.inventory.count("wool")
+                    + " path=" + actions.pathLength() + " why=" + why
+                    + " ring=" + bb.bedLayersBuilt + " loot=" + bb.generatorHasLoot
+                    + " bed=" + landmark(bb.bed) + " gen=" + landmark(bb.generator) + " shop=" + landmark(bb.shop));
+        } catch (Throwable t) {
+            logThrottled("diag failed", t);
+        }
     }
 
     private Vec currentBlockPos() {

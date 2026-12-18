@@ -5,6 +5,7 @@ import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.core.Blackboard;
 import com.m3mo2.bwbot.core.Task;
 import com.m3mo2.bwbot.core.TaskState;
+import com.m3mo2.bwbot.core.Walk;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,15 @@ public final class DefendTask implements Task {
                 continue;
             }
 
+            double reach = Math.sqrt(
+                    (c[0] + 0.5 - bb.self.x()) * (c[0] + 0.5 - bb.self.x())
+                    + (c[1] + 0.5 - bb.self.y() - 1.0) * (c[1] + 0.5 - bb.self.y() - 1.0)
+                    + (c[2] + 0.5 - bb.self.z()) * (c[2] + 0.5 - bb.self.z()));
+            if (reach > 4.0) {
+                Vec stand = Walk.near(bb.world, c[0], c[1], c[2], 2);
+                if (stand != null) bb.actions.stepToward(stand.x, stand.y, stand.z);
+                return TaskState.RUNNING;
+            }
             if (!bb.actions.hold("wool")) {
                 failure = "no wool";
                 return TaskState.FAILED;
@@ -78,7 +88,7 @@ public final class DefendTask implements Task {
         return TaskState.DONE;
     }
 
-    private static List<int[]> ring(Vec bed, String rushSide) {
+    public static List<int[]> ring(Vec bed, String rushSide) {
         List<int[]> sides = new ArrayList<int[]>();
         List<int[]> corners = new ArrayList<int[]>();
         sides.add(new int[] { bed.x, bed.y, bed.z - 1 });

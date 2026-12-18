@@ -1,15 +1,20 @@
 package com.m3mo2.bwbot.core;
 
 import com.m3mo2.bwbot.api.EntityView;
+import com.m3mo2.bwbot.api.Vec;
 
 /**
  * Picks the single active goal. The ladder is docs/SPEC.md section 1, in order; each rule is one predicate so the
  * whole thing is testable without a world.
+ *
+ * The two rules that matter for a real match: an enemy near OUR bed pre-empts everything above it (fight him if we
+ * can win, otherwise patch the bed), and with nothing else to do the bot gathers instead of standing at base.
  */
 public final class Planner {
     public static final double FLEE_HP = 6.0;
     public static final double NO_BUY_RADIUS = 10.0;
     public static final double DEFEND_RADIUS = 24.0;
+    public static final double BED_THREAT_RADIUS = 12.0;
     public static final double FIGHT_RADIUS = 6.0;
     public static final double HP_ADVANTAGE = 4.0;
 
@@ -20,21 +25,28 @@ public final class Planner {
 
         EntityView nearest = nearestEnemy(bb);
         double enemyDistance = nearest == null ? Double.MAX_VALUE : distance(bb, nearest);
+        Vec bedPos = bb.bed != null ? bb.bed : (bb.map == null ? null : bb.map.bed);
+        double enemyToBed = (nearest == null || bedPos == null) ? Double.MAX_VALUE : distanceTo(bb, nearest, bedPos);
 
-        if (bb.bedExposed && enemyDistance <= DEFEND_RADIUS) return Goal.DEFEND_BED;
+        boolean canFight = nearest != null
+                && bb.self.health() - nearest.health() >= HP_ADVANTAGE
+                && bb.inventory.has("stone_sword", 1);
 
+        // An enemy coming for the bed pre-empts whatever the bot was doing.
+        if (nearest != null && enemyToBed <= BED_THREAT_RADIUS && bb.self.health() > 8.0) {
+            return canFight ? Goal.FIGHT : Goal.DEFEND_BED;
+        }
+
+        if (nearest != null && enemyDistance <= FIGHT_RADIUS && canFight) return Goal.FIGHT;
+
+        boolean shopKnown = bb.shop != null || (bb.map != null && bb.map.shopKeeper != null);
         boolean enemyTooCloseToShop = enemyDistance <= NO_BUY_RADIUS;
-        if (!enemyTooCloseToShop && canAffordAnything(bb)) return Goal.BUY;
+        if (shopKnown && !enemyTooCloseToShop && canAffordAnything(bb)) return Goal.BUY;
 
         if (bb.bedLayersBuilt < bb.plannedBedLayers && bb.inventory.has("wool", 16)) return Goal.BUILD_DEFENCE;
 
-        if (nearest != null && enemyDistance <= FIGHT_RADIUS
-                && bb.self.health() - nearest.health() >= HP_ADVANTAGE
-                && bb.inventory.has("stone_sword", 1)) {
-            return Goal.FIGHT;
-        }
-
-        if (bb.generatorHasLoot || bb.iron() > 0) return Goal.GATHER;
+        boolean generatorKnown = bb.generator != null || (bb.map != null && bb.map.teamGenerator != null);
+        if (generatorKnown) return Goal.GATHER;
 
         return Goal.IDLE_AT_BASE;
     }
@@ -60,6 +72,11 @@ public final class Planner {
 
     public static double distance(Blackboard bb, EntityView e) {
         double dx = e.x() - bb.self.x(), dy = e.y() - bb.self.y(), dz = e.z() - bb.self.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    private static double distanceTo(Blackboard bb, EntityView e, Vec p) {
+        double dx = e.x() - p.x, dy = e.y() - p.y, dz = e.z() - p.z;
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 }

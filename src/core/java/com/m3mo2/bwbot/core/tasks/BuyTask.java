@@ -4,6 +4,7 @@ import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.core.Blackboard;
 import com.m3mo2.bwbot.core.Task;
 import com.m3mo2.bwbot.core.TaskState;
+import com.m3mo2.bwbot.core.Walk;
 
 /**
  * Walks to the shop keeper, opens the shop GUI and buys the first affordable item from the map's purchase order.
@@ -47,7 +48,12 @@ public final class BuyTask implements Task {
         }
 
         if (shop.distanceTo(bb.self.x(), bb.self.y(), bb.self.z()) > SHOP_RANGE) {
-            bb.actions.stepToward(shop.x, shop.y, shop.z);
+            Vec stand = Walk.near(bb.world, shop.x, shop.y, shop.z, 2);
+            if (stand == null) {
+                failure = "no standable cell at shop " + shop;
+                return TaskState.FAILED;
+            }
+            bb.actions.stepToward(stand.x, stand.y, stand.z);
             return TaskState.RUNNING;
         }
 
