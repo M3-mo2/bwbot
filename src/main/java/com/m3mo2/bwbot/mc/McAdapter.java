@@ -308,17 +308,14 @@ public final class McAdapter {
         bb.bed = found.bed;
         bb.generator = found.generator;
         bb.shop = found.shopKeeper;
-        bb.model = WorldModel.scan(worldView, spawn, bb.enemies, DISCOVERY_RADIUS);
-        bb.bedStatus = WorldModel.bedStatus(worldView, found.bed);
-        bb.enemyBeds.clear();
-        bb.enemyBeds.addAll(bb.model.enemyBeds);
         actions.setShopKeeper(found.shopKeeper);
         MapProfile discovered = buildProfile("discovered", spawn, found.bed, found.generator, found.shopKeeper);
         bb.map = discovered;
         actions.setPrices(discovered.prices);
+        // One scan per discovery run feeds the arbiter: islands/mid/gem sites, enemy beds, bed status.
         WorldModel model = WorldModel.scan(worldView, spawn, bb.enemies, DISCOVERY_RADIUS);
         bb.model = model;
-        bb.bedStatus = model.bedStatus(bb.bed);
+        bb.bedStatus = WorldModel.bedStatus(worldView, found.bed);
         bb.enemyBeds.clear();
         bb.enemyBeds.addAll(model.enemyBeds);
         if (bb.mission == Mission.BRIDGE_TO_MID) bb.missionTarget = model.midPoint();
