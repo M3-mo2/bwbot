@@ -85,16 +85,19 @@ public final class FightTask implements Task {
             return TaskState.FAILED;
         }
 
-        if (distance > 3.0) {
-            Vec stand = Walk.near(bb.world, (int) Math.floor(target.x()), (int) Math.floor(target.y()),
-                    (int) Math.floor(target.z()), 2);
-            if (stand != null) bb.actions.stepToward(stand.x, stand.y, stand.z);
-        }
         if (now >= strafeFlipTick) {
             strafeSide = -strafeSide;
             strafeFlipTick = now + humanizer.strafeFlipTicks();
         }
-        strafe(bb);
+        if (distance > 3.0) {
+            Vec stand = Walk.near(bb.world, (int) Math.floor(target.x()), (int) Math.floor(target.y()),
+                    (int) Math.floor(target.z()), 2);
+            if (stand != null && Walk.standable(bb.world, stand.x, stand.y, stand.z)) {
+                bb.actions.stepToward(stand.x, stand.y, stand.z);
+            }
+        } else {
+            strafe(bb);
+        }
 
         boolean aimed = bb.actions.aimAt(target.x(), target.y() + 1.6, target.z());
         if (aimed && now - acquiredTick >= reactionDelay && now >= nextAttackTick) {
@@ -120,9 +123,17 @@ public final class FightTask implements Task {
             nx = -dz / len;
             nz = dx / len;
         }
-        int x = (int) Math.round(target.x() + nx * 2.0 * strafeSide);
-        int y = (int) Math.round(target.y());
-        int z = (int) Math.round(target.z() + nz * 2.0 * strafeSide);
+        int y = (int) Math.floor(target.y());
+        int side = strafeSide;
+        int x = (int) Math.round(target.x() + nx * 2.0 * side);
+        int z = (int) Math.round(target.z() + nz * 2.0 * side);
+        if (!Walk.standable(bb.world, x, y, z)) {
+            side = -side;
+            x = (int) Math.round(target.x() + nx * 2.0 * side);
+            z = (int) Math.round(target.z() + nz * 2.0 * side);
+            if (!Walk.standable(bb.world, x, y, z)) return;
+            strafeSide = side;
+        }
         bb.actions.stepToward(x, y, z);
     }
 
