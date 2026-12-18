@@ -126,6 +126,7 @@ public final class SimSelfTest {
         float initialEnemyHp = enemy.health();
         float minEnemyHp = initialEnemyHp;
         String lastTaskId = "-";
+        Goal prevGoal = loop.goal();
 
         System.out.println("=== T14 simulated match ===");
         for (int tick = 0; tick < TOTAL_TICKS; tick++) {
@@ -157,6 +158,10 @@ public final class SimSelfTest {
             }
 
             Goal goal = loop.goal();
+            if (goal != prevGoal) {
+                prevGoal = goal;
+                lastTaskId = "-";
+            }
             if (goal == Goal.BUY) {
                 if (firstBuyGoalTick < 0) firstBuyGoalTick = tick;
                 sawBuyGoal = true;
