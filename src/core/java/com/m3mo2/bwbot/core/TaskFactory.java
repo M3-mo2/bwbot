@@ -1,0 +1,19 @@
+package com.m3mo2.bwbot.core;
+
+import com.m3mo2.bwbot.core.tasks.IdleTask;
+import com.m3mo2.bwbot.core.tasks.MoveToTask;
+import com.m3mo2.bwbot.core.tasks.StopTask;
+
+/** Maps a goal to its first task. As tasks land, this table is the only place that grows. */
+public final class TaskFactory {
+    public Task create(Goal goal, Blackboard bb) {
+        switch (goal) {
+            case STOP:
+                return new StopTask();
+            case FLEE:
+                return new MoveToTask(bb.map.spawn.x, bb.map.spawn.y, bb.map.spawn.z, 300);
+            default:
+                return new IdleTask(goal.name());
+        }
+    }
+}

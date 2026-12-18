@@ -1,0 +1,54 @@
+package com.m3mo2.bwbot.core;
+
+import com.m3mo2.bwbot.api.Actions;
+import com.m3mo2.bwbot.api.Clock;
+import com.m3mo2.bwbot.api.EntityView;
+import com.m3mo2.bwbot.api.InventoryView;
+import com.m3mo2.bwbot.api.MapProfile;
+import com.m3mo2.bwbot.api.SelfView;
+import com.m3mo2.bwbot.api.WorldView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The one mutable snapshot the planner reads. The loop refreshes it once per tick; tasks only read it, so no task can
+ * observe a half-updated world.
+ */
+public final class Blackboard {
+    public final Clock clock;
+    public final WorldView world;
+    public final SelfView self;
+    public final InventoryView inventory;
+    public final Actions actions;
+    public final MapProfile map;
+
+    /** Visible enemies; the adapter sorts them nearest first. */
+    public final List<EntityView> enemies = new ArrayList<EntityView>();
+
+    // ---- inputs the adapter fills every tick (the planner never queries the world itself) -------------------
+    public boolean generatorHasLoot;
+    public boolean bedExposed;
+    public int bedLayersBuilt;
+
+    // ---- profile knobs (docs/SPEC.md) ----------------------------------------------------------------------
+    public int keepIron = 12;
+    public int plannedBedLayers = 2;
+    public boolean enabled = true;
+
+    // ---- bookkeeping --------------------------------------------------------------------------------------
+    public Goal activeGoal = Goal.IDLE_AT_BASE;
+    public long activeGoalSince;
+
+    public Blackboard(Clock clock, WorldView world, SelfView self, InventoryView inventory, Actions actions,
+                      MapProfile map) {
+        this.clock = clock;
+        this.world = world;
+        this.self = self;
+        this.inventory = inventory;
+        this.actions = actions;
+        this.map = map;
+    }
+
+    public int iron() { return inventory.count("iron_ingot"); }
+}

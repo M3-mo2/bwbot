@@ -1,0 +1,100 @@
+#!/bin/bash
+# Rebuilds the hand-built Forge 1.8 toolchain (Gradle cannot run on a modern host for this era).
+#
+# Targets Minecraft 1.8 + Forge 11.14.4.1563 — NOT 1.8.9: their SRG maps differ and a jar built for one throws
+# NoSuchMethodError on the other.
+#
+# Produces, all under tools/v18/:
+#   mc-readable18.jar      1.8 client, obf -> MCP names   (compile against this)
+#   forge18-universal.jar  Forge universal, obf -> MCP
+#   readable18.srg         obf -> MCP   (FART --map for reference)
+#   reverse18.srg          MCP -> SRG   (FART --map when shipping: this is "reobf")
+#   deobf18.srg            obf -> SRG   (verification: does the symbol exist in 1.8?)
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+T="$ROOT/tools"
+V18="$T/v18"
+mkdir -p "$V18" "$T/mcp"
+
+FORGE_VER="11.14.4.1563"
+MC_VER="1.8"
+
+need() { command -v "$1" >/dev/null || { echo "missing $1"; exit 1; }; }
+need curl; need unzip; need python3; need java
+
+# ---- 1. JDK 8 (javac, not just a JRE) ---------------------------------------------------------------------
+if [ ! -x "$T/jdk8u512-b09/bin/javac" ]; then
+  echo "== downloading JDK 8"
+  url=$(curl -sL "https://api.adoptium.net/v3/assets/latest/8/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse" \
+        | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['binary']['package']['link'])")
+  curl -sL "$url" -o /tmp/jdk8.tar.gz
+  tar xzf /tmp/jdk8.tar.gz -C "$T"
+  mv "$T"/jdk8u* "$T/jdk8u512-b09" 2>/dev/null || true
+fi
+
+# ---- 2. Forge universal (carries deobfuscation_data-1.8.lzma) ----------------------------------------------
+if [ ! -f "$V18/forge18-universal.jar" ]; then
+  echo "== downloading Forge $FORGE_VER"
+  curl -sL -o "$V18/forge18-raw.jar" \
+    "https://maven.minecraftforge.net/net/minecraftforge/forge/1.8-$FORGE_VER/forge-1.8-$FORGE_VER-universal.jar"
+fi
+
+# ---- 3. vanilla 1.8 client (URL read from piston-meta, never hardcoded) ------------------------------------
+if [ ! -f "$V18/client18-raw.jar" ]; then
+  echo "== downloading Minecraft $MC_VER client"
+  url=$(python3 - <<'EOF'
+import json, urllib.request
+m = json.load(urllib.request.urlopen("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"))
+print([v for v in m['versions'] if v['id'] == '1.8'][0]['url'])
+EOF
+)
+  meta=$(curl -sL "$url")
+  jar=$(echo "$meta" | python3 -c "import json,sys; print(json.load(sys.stdin)['downloads']['client']['url'])")
+  curl -sL -o "$V18/client18-raw.jar" "$jar"
+fi
+
+# ---- 4. MCP names: 1.8 shares the stable-22 name set with 1.8.9 for the members that survive ----------------
+if [ ! -f "$T/mcp/methods.csv" ]; then
+  echo "== downloading MCP stable-22 names"
+  curl -sL -o /tmp/mcp.zip "https://maven.minecraftforge.net/de/oceanlabs/mcp/mcp_stable/22-1.8.9/mcp_stable-22-1.8.9.zip"
+  unzip -o -q /tmp/mcp.zip -d "$T/mcp"
+fi
+
+# ---- 5. FART (the official remapper) ----------------------------------------------------------------------
+[ -f "$T/fart.jar" ] || curl -sL -o "$T/fart.jar" \
+  "https://maven.minecraftforge.net/net/minecraftforge/ForgeAutoRenamingTool/1.0.6/ForgeAutoRenamingTool-1.0.6-all.jar"
+
+# ---- 6. obf -> SRG from the lzma Forge ships --------------------------------------------------------------
+if [ ! -f "$V18/deobf18.srg" ]; then
+  echo "== extracting deobfuscation_data"
+  unzip -o -q "$V18/forge18-raw.jar" 'deobfuscation_data-1.8.lzma' -d "$V18" || \
+    unzip -o -q "$V18/forge18-raw.jar" 'deobfuscation_data*.lzma' -d "$V18"
+  python3 - "$V18" <<'EOF'
+import lzma, sys, pathlib
+d = pathlib.Path(sys.argv[1])
+src = next(d.glob("deobfuscation_data*.lzma"))
+raw = lzma.decompress(src.read_bytes())
+(d / "deobf18.srg").write_bytes(raw)
+print("deobf18.srg", raw.count(b"\n"), "lines")
+EOF
+fi
+
+# ---- 7. readable + reverse maps --------------------------------------------------------------------------
+# The SRG -> MCP step needs the csv pair and descriptor remapping; tools/build_maps18.py does it and asserts
+# that every emitted line is well formed. It is the one piece that must be re-derived for 1.8 rather than 1.8.9.
+python3 "$T/build_maps18.py"
+
+# ---- 8. mapped jars --------------------------------------------------------------------------------------
+if [ ! -f "$V18/mc-readable18.jar" ]; then
+  echo "== remapping client 1.8 to MCP names"
+  "$T/jdk8u512-b09/bin/java" -jar "$T/fart.jar" --input "$V18/client18-raw.jar" \
+     --output "$V18/mc-readable18.jar" --map "$V18/readable18.srg" --threads 2
+fi
+if [ ! -f "$V18/forge18-universal.jar" ]; then
+  echo "== remapping Forge to MCP names"
+  "$T/jdk8u512-b09/bin/java" -jar "$T/fart.jar" --input "$V18/forge18-raw.jar" \
+     --output "$V18/forge18-universal.jar" --map "$V18/readable18.srg" --threads 2
+fi
+
+echo "== toolchain ready"
+ls -l "$V18"

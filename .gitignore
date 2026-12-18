@@ -1,0 +1,8 @@
+build/
+build18/
+tools/jdk8u512-b09/
+tools/v18/*.jar
+tools/*.jar
+!tools/*.py
+dist/
+*.class
