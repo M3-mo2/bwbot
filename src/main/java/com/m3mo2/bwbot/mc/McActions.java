@@ -12,6 +12,7 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.multiplayer.PlayerControllerMP;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
@@ -399,6 +400,18 @@ public final class McActions implements Actions {
             if (!alive()) return false;
             if (mc.currentScreen != null) return false;
             if (lastHitTick != Long.MIN_VALUE && tick - lastHitTick < hitGapMin) return false;
+            EntityPlayerSP player = mc.thePlayer;
+            // A click resolves to: ray down the current look vector -> attackEntity + swing. Do that directly so
+            // the hit does not depend on the frame-old mouse-over and the key polling order.
+            Entity target = entityUnderCrosshair(player, 3.6D);
+            if (target == null && mc.objectMouseOver != null
+                    && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY) {
+                target = mc.objectMouseOver.entityHit;
+            }
+            if (target != null) {
+                mc.playerController.attackEntity(player, target);
+            }
+            player.swingItem();
             KeyBinding attackKey = mc.gameSettings.keyBindAttack;
             setKey(attackKey, true);
             KeyBinding.onTick(attackKey.getKeyCode());
@@ -408,6 +421,38 @@ public final class McActions implements Actions {
         } catch (Throwable t) {
             logError("attack", t);
             return false;
+        }
+    }
+
+    /** Closest living entity within reach along the current look vector (not the frame-old mouse-over). */
+    private Entity entityUnderCrosshair(EntityPlayerSP player, double reach) {
+        try {
+            if (mc.theWorld == null) return null;
+            double eyeY = player.posY + player.getEyeHeight();
+            net.minecraft.util.Vec3 eye = new net.minecraft.util.Vec3(player.posX, eyeY, player.posZ);
+            net.minecraft.util.Vec3 look = player.getLook(1.0F);
+            net.minecraft.util.Vec3 end = eye.addVector(look.xCoord * reach, look.yCoord * reach,
+                    look.zCoord * reach);
+            Entity best = null;
+            double bestD = Double.MAX_VALUE;
+            List<?> list = mc.theWorld.loadedEntityList;
+            for (int i = 0; i < list.size(); i++) {
+                Object o = list.get(i);
+                if (!(o instanceof net.minecraft.entity.EntityLivingBase)) continue;
+                Entity e = (Entity) o;
+                if (e == player || e.isDead) continue;
+                net.minecraft.util.AxisAlignedBB box = e.getEntityBoundingBox().expand(0.12D, 0.12D, 0.12D);
+                net.minecraft.util.MovingObjectPosition mop = box.calculateIntercept(eye, end);
+                if (mop == null) continue;
+                double d = eye.distanceTo(mop.hitVec);
+                if (d < bestD) {
+                    bestD = d;
+                    best = e;
+                }
+            }
+            return best;
+        } catch (Throwable t) {
+            return null;
         }
     }
 

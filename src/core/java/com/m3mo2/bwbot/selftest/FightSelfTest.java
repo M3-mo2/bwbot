@@ -68,6 +68,7 @@ public final class FightSelfTest {
         final FakeClock clock;
         final List<Long> attackTicks = new ArrayList<Long>();
         boolean aimOk = true;
+        final List<String> holds = new ArrayList<String>();
         int aimed;
         int stepped;
         final List<int[]> steps = new ArrayList<int[]>();
@@ -78,7 +79,10 @@ public final class FightSelfTest {
             aimed++;
             return aimOk;
         }
-        @Override public boolean hold(String item) { return true; }
+        @Override public boolean hold(String item) {
+            holds.add(item);
+            return item != null && item.endsWith("_sword");
+        }
         @Override public boolean stepToward(int x, int y, int z) {
             stepped++;
             steps.add(new int[] { x, y, z });
@@ -97,7 +101,7 @@ public final class FightSelfTest {
 
     static final class FakeEnemy implements EntityView {
         boolean alive = true;
-        double x = 4;
+        double x = 2.5;
         double y = 64;
         double z = 0;
         @Override public String name() { return "enemy"; }
@@ -225,6 +229,20 @@ public final class FightSelfTest {
         check("stops moving when both sides are unsafe",
                 blocked.actions.stepped == 0 && blocked.actions.aimed > 0,
                 "stepped=" + blocked.actions.stepped + " aimed=" + blocked.actions.aimed);
+
+        Fixture armed = new Fixture();
+        armed.step();
+        boolean triedSword = false;
+        for (String h : armed.actions.holds) if (h != null && h.endsWith("_sword")) triedSword = true;
+        check("fight holds a sword before swinging (not wool / empty hand)", triedSword,
+                "holds=" + armed.actions.holds);
+
+        Fixture outOfReach = new Fixture();
+        outOfReach.enemy.x = 5.5;
+        for (int i = 0; i < 25; i++) outOfReach.step();
+        check("no swing while the enemy is out of reach (5.5 blocks) -> walks instead",
+                outOfReach.actions.attackTicks.isEmpty() && outOfReach.actions.stepped > 0,
+                "attacks=" + outOfReach.actions.attackTicks.size() + " steps=" + outOfReach.actions.stepped);
 
         return failures;
     }

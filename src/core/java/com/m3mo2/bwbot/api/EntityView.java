@@ -14,4 +14,7 @@ public interface EntityView {
     String heldItem();
 
     boolean isAlive();
+
+    /** Scoreboard team name when the server uses teams (same team = teammate, never a target). */
+    default String team() { return null; }
 }

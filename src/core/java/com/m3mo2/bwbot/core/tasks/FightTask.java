@@ -14,6 +14,10 @@ import java.util.Random;
 /** Closes on the nearest enemy, aims, strafes and attacks with human timing until it dies or we disengage. */
 public final class FightTask implements Task {
     private static final double MAX_RANGE = 6.0;
+    /** 1.8 survival reach is 3.0 blocks; swinging from further away is a miss that still looks like a hit. */
+    private static final double ATTACK_REACH = 3.2;
+    private static final String[] WEAPONS = {"stone_sword", "iron_sword", "wooden_sword", "wood_sword",
+            "golden_sword", "gold_sword", "diamond_sword"};
     private static final int LOST_TIMEOUT = 40;
     private static final int NO_HIT_TIMEOUT = 40;
     private static final float DISENGAGE_HP = 8.0f;
@@ -99,8 +103,12 @@ public final class FightTask implements Task {
             strafe(bb);
         }
 
+        // Swing with a sword, not with a fist or a block of wool left in hand from the defence task.
+        for (int w = 0; w < WEAPONS.length; w++) {
+            if (bb.actions.hold(WEAPONS[w])) break;
+        }
         boolean aimed = bb.actions.aimAt(target.x(), target.y() + 1.6, target.z());
-        if (aimed && now - acquiredTick >= reactionDelay && now >= nextAttackTick) {
+        if (distance <= ATTACK_REACH && aimed && now - acquiredTick >= reactionDelay && now >= nextAttackTick) {
             nextAttackTick = now + humanizer.hitGapTicks();
             if (bb.actions.attack()) {
                 lastHitLandedTick = now;
