@@ -27,19 +27,24 @@ public final class WorldModel {
     public final Island mid;
     public final List<Island> others;
     public final List<GemSite> gemSites;
+    /** Bed blocks outside our base: candidates for RUSH_BED. */
+    public final List<Vec> enemyBeds;
 
-    private WorldModel(List<Island> islands, Island base, Island mid, List<Island> others, List<GemSite> gemSites) {
+    private WorldModel(List<Island> islands, Island base, Island mid, List<Island> others, List<GemSite> gemSites,
+                       List<Vec> enemyBeds) {
         this.islands = islands;
         this.base = base;
         this.mid = mid;
         this.others = others;
         this.gemSites = gemSites;
+        this.enemyBeds = enemyBeds;
     }
 
     public static WorldModel scan(WorldView world, Vec spawn, List<EntityView> entities, int radius) {
         if (world == null || spawn == null) {
             return new WorldModel(Collections.<Island>emptyList(), null, null,
-                    Collections.<Island>emptyList(), Collections.<GemSite>emptyList());
+                    Collections.<Island>emptyList(), Collections.<GemSite>emptyList(),
+                    Collections.<Vec>emptyList());
         }
         if (entities == null) entities = Collections.emptyList();
         int r = Math.max(1, radius);
@@ -75,8 +80,10 @@ public final class WorldModel {
             }
         }
         List<GemSite> gems = findGemSites(world, spawn, entities, r, islands);
+        List<Vec> enemyBeds = findEnemyBeds(world, spawn, r, base);
         return new WorldModel(Collections.unmodifiableList(islands), base, mid,
-                Collections.unmodifiableList(others), Collections.unmodifiableList(gems));
+                Collections.unmodifiableList(others), Collections.unmodifiableList(gems),
+                Collections.unmodifiableList(enemyBeds));
     }
 
     /** Centroid of mid, or null. */
@@ -206,6 +213,36 @@ public final class WorldModel {
             out.add(site);
         }
         return out;
+    }
+
+    // ---------------------------------------------------------------- enemy beds
+
+    private static List<Vec> findEnemyBeds(WorldView world, Vec spawn, int radius, Island base) {
+        List<Vec> out = new ArrayList<Vec>();
+        int sx = spawn.x, sy = spawn.y, sz = spawn.z;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if (dx * dx + dz * dz > radius * radius) continue;
+                for (int dy = -6; dy <= 8; dy++) {
+                    String id = world.blockId(sx + dx, sy + dy, sz + dz);
+                    if (id == null) continue;
+                    String l = id.toLowerCase(Locale.ROOT);
+                    if (!l.contains("bed") || l.contains("bedrock")) continue;
+                    Vec p = new Vec(sx + dx, sy + dy, sz + dz);
+                    if (base != null && nearIsland(base, p)) continue;
+                    out.add(p);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean nearIsland(Island isl, Vec p) {
+        for (Vec c : isl.cells) {
+            int dx = c.x - p.x, dz = c.z - p.z;
+            if (Math.abs(c.y - p.y) <= 3 && dx * dx + dz * dz <= 9) return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- helpers

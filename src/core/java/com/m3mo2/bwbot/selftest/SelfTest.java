@@ -14,6 +14,8 @@ import com.m3mo2.bwbot.core.Goal;
 import com.m3mo2.bwbot.core.Log;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.TaskFactory;
+import com.m3mo2.bwbot.core.model.BedStatus;
+import com.m3mo2.bwbot.core.model.WorldModel;
 import com.m3mo2.bwbot.core.tasks.BuyTaskSelfTest;
 import com.m3mo2.bwbot.core.tasks.DefendTaskSelfTest;
 import com.m3mo2.bwbot.core.tasks.GatherTaskSelfTest;
@@ -92,6 +94,20 @@ public final class SelfTest {
         @Override public boolean isAlive() { return true; }
     }
 
+    static final class FakeNamedEntity implements EntityView {
+        final String name; final double x, y, z;
+        FakeNamedEntity(String name, double x, double y, double z) {
+            this.name = name; this.x = x; this.y = y; this.z = z;
+        }
+        @Override public String name() { return name; }
+        @Override public double x() { return x; }
+        @Override public double y() { return y; }
+        @Override public double z() { return z; }
+        @Override public float health() { return 20f; }
+        @Override public String heldItem() { return null; }
+        @Override public boolean isAlive() { return true; }
+    }
+
     static Blackboard board(FakeSelf self, FakeInventory inv, FakeActions actions) {
         Map<String, Integer> prices = new HashMap<String, Integer>();
         prices.put("wool", 4);
@@ -155,6 +171,74 @@ public final class SelfTest {
         expect("kill switch -> stop", off, Goal.STOP);
         if (offActions.releaseCount == 0) { failures++; System.out.println("FAIL  stop did not release input"); }
         else System.out.println("PASS  stop released input (" + offActions.releaseCount + "x)");
+
+        Planner planner = new Planner();
+
+        FakeInventory goneWool = new FakeInventory(); goneWool.set("wool", 16);
+        Blackboard goneNoDefence = board(new FakeSelf(), goneWool, new FakeActions());
+        goneNoDefence.bedStatus = BedStatus.GONE;
+        goneNoDefence.bed = new Vec(4, 64, 4);
+        goneNoDefence.enemies.add(new FakeEnemy(10, 64, 0, 20));
+        if (planner.score(goneNoDefence, Goal.DEFEND_BED) != 0
+                || planner.score(goneNoDefence, Goal.BUILD_DEFENCE) != 0) {
+            failures++;
+            System.out.println("FAIL  bed GONE still scores DEFEND_BED/BUILD_DEFENCE");
+        } else {
+            System.out.println("PASS  bed GONE scores DEFEND_BED/BUILD_DEFENCE as 0");
+        }
+        expect("bed GONE + wool + enemy near -> does not defend/build", goneNoDefence, Goal.GATHER);
+
+        Blackboard goneRush = board(new FakeSelf(), new FakeInventory(), new FakeActions());
+        goneRush.bedStatus = BedStatus.GONE;
+        goneRush.bed = new Vec(4, 64, 4);
+        goneRush.enemyBeds.add(new Vec(30, 64, 0));
+        expect("bed GONE + enemy bed known -> rush enemy bed", goneRush, Goal.RUSH_BED);
+
+        FakeInventory goneBuyInv = new FakeInventory(); goneBuyInv.set("iron_ingot", 10);
+        Blackboard goneBuy = board(new FakeSelf(), goneBuyInv, new FakeActions());
+        goneBuy.bedStatus = BedStatus.GONE;
+        expect("bed GONE, no enemy bed, 10 iron -> buy sword", goneBuy, Goal.BUY);
+
+        FakeInventory goneGatherInv = new FakeInventory(); goneGatherInv.set("iron_ingot", 4);
+        Blackboard goneGather = board(new FakeSelf(), goneGatherInv, new FakeActions());
+        goneGather.bedStatus = BedStatus.GONE;
+        expect("bed GONE, no enemy bed, cannot afford sword -> gather", goneGather, Goal.GATHER);
+
+        FakeInventory goneFightInv = new FakeInventory(); goneFightInv.set("stone_sword", 1);
+        Blackboard goneFight = board(new FakeSelf(), goneFightInv, new FakeActions());
+        goneFight.bedStatus = BedStatus.GONE;
+        goneFight.bed = new Vec(4, 64, 4);
+        goneFight.enemies.add(new FakeEnemy(10, 64, 0, 10));
+        expect("bed GONE + enemy near + can fight -> fight", goneFight, Goal.FIGHT);
+
+        FakeInventory gemInv = new FakeInventory(); gemInv.set("iron_ingot", 12);
+        Blackboard gem = board(new FakeSelf(), gemInv, new FakeActions());
+        gem.suppressedGoal = Goal.BUY; gem.suppressedUntil = 1000L;
+        gem.model = WorldModel.scan(new FakeWorld(), new Vec(0, 64, 0),
+                Arrays.<EntityView>asList(new FakeNamedEntity("item.emerald", 0, 66, 0)), 40);
+        expect("gemSites + 12 iron -> collect emerald", gem, Goal.COLLECT_EMERALD);
+
+        FakeInventory missionInv = new FakeInventory(); missionInv.set("iron_ingot", 4);
+        Blackboard missionGather = board(new FakeSelf(), missionInv, new FakeActions());
+        missionGather.mission = "gather";
+        if (planner.score(missionGather, Goal.GATHER) != 1000
+                || planner.score(missionGather, Goal.BUY) != 500) {
+            failures++;
+            System.out.println("FAIL  mission gather should score 1000 over BUY 500 (gather="
+                    + planner.score(missionGather, Goal.GATHER) + ", buy="
+                    + planner.score(missionGather, Goal.BUY) + ")");
+        } else {
+            System.out.println("PASS  mission gather scores 1000 over BUY 500");
+        }
+        expect("mission gather + 4 iron + shop known -> gather", missionGather, Goal.GATHER);
+
+        FakeSelf missionHurt = new FakeSelf(); missionHurt.hp = 4f;
+        String[] missions = {"gather", "defend", "rush", "get-emerald", "bridge-to-mid"};
+        for (String mission : missions) {
+            Blackboard fleeMission = board(missionHurt, new FakeInventory(), new FakeActions());
+            fleeMission.mission = mission;
+            expect("FLEE still wins over mission " + mission, fleeMission, Goal.FLEE);
+        }
 
         failures += NavSelfTest.run();
         failures += DiscoverySelfTest.run();

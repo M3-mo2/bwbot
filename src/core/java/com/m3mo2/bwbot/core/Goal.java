@@ -9,5 +9,9 @@ public enum Goal {
     BUY,
     BUILD_DEFENCE,
     FIGHT,
-    IDLE_AT_BASE
+    IDLE_AT_BASE,
+    COLLECT_EMERALD,
+    RUSH_BED,
+    BRIDGE_TO_MID,
+    MISSION
 }
