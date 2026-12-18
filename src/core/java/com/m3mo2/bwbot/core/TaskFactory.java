@@ -4,7 +4,10 @@ import com.m3mo2.bwbot.core.tasks.BuyTask;
 import com.m3mo2.bwbot.core.tasks.DefendTask;
 import com.m3mo2.bwbot.core.tasks.FightTask;
 import com.m3mo2.bwbot.core.tasks.GatherTask;
+import com.m3mo2.bwbot.core.tasks.GetEmeraldTask;
 import com.m3mo2.bwbot.core.tasks.IdleTask;
+import com.m3mo2.bwbot.core.tasks.MissionTask;
+import com.m3mo2.bwbot.core.tasks.MoveAndFightTask;
 import com.m3mo2.bwbot.core.tasks.MoveToTask;
 import com.m3mo2.bwbot.core.tasks.StopTask;
 
@@ -25,6 +28,13 @@ public final class TaskFactory {
             case DEFEND_BED:
             case BUILD_DEFENCE:
                 return new DefendTask();
+            case MISSION:
+            case BRIDGE_TO_MID:
+                return new MissionTask();
+            case COLLECT_EMERALD:
+                return new GetEmeraldTask();
+            case RUSH_BED:
+                return new MoveAndFightTask();
             default:
                 return new IdleTask(goal.name());
         }

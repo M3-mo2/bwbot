@@ -38,14 +38,14 @@ public final class Blackboard {
     public boolean generatorHasLoot;
     public boolean bedExposed;
     public int bedLayersBuilt;
-
     /** Map analysis mirrored by the adapter, null before the first discovery run. */
     public WorldModel model;
     public BedStatus bedStatus = BedStatus.UNKNOWN;
     /** Enemy bed candidates (bed blocks outside our base), filled by the adapter from {@link #model}. */
     public List<Vec> enemyBeds = new ArrayList<Vec>();
-    /** Explicit mission name, null/empty/"auto" = normal arbiter. */
-    public String mission;
+    /** Explicit mission chosen by the player; AUTO = normal arbiter. */
+    public Mission mission = Mission.AUTO;
+    public Vec missionTarget;
 
     // ---- profile knobs (docs/SPEC.md) ----------------------------------------------------------------------
     public int keepIron = 12;

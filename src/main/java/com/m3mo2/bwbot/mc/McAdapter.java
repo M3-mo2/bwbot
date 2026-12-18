@@ -9,6 +9,7 @@ import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.core.Blackboard;
 import com.m3mo2.bwbot.core.BotLoop;
 import com.m3mo2.bwbot.core.Log;
+import com.m3mo2.bwbot.core.Mission;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.TaskFactory;
 import com.m3mo2.bwbot.core.model.WorldModel;
@@ -75,6 +76,7 @@ public final class McAdapter {
     private Vec enabledSpawn;
     private String discoveryHud;
     private boolean pendingEnabled;
+    private Mission pendingMission = Mission.AUTO;
     private long lastHudTick = Long.MIN_VALUE;
     private String hudLine;
 
@@ -206,6 +208,16 @@ public final class McAdapter {
         LOG.info("[bwbot] enabled=" + on);
     }
 
+    void setMission(Mission mission) {
+        pendingMission = mission == null ? Mission.AUTO : mission;
+        if (bb != null) {
+            bb.mission = pendingMission;
+            bb.missionTarget = pendingMission == Mission.BRIDGE_TO_MID && bb.model != null
+                    ? bb.model.midPoint() : null;
+        }
+        LOG.info("[bwbot] mission=" + pendingMission.name());
+    }
+
     void reloadConfig() {
         try {
             config.load();
@@ -226,12 +238,14 @@ public final class McAdapter {
         try {
             if (bb == null) {
                 return "bwbot " + BwBot.VERSION + " | " + (pendingEnabled ? "on" : "off")
-                        + " | goal=- task=none | hp=0 iron=0 | bed=? gen=? shop=? | t=0";
+                        + " | goal=- task=none | hp=0 iron=0 | bed=? gen=? shop=? | t=0"
+                        + " mission=" + pendingMission.name();
             }
             String taskId = loop != null && loop.currentTask() != null
                     ? loop.currentTask().id() : "none";
             long onGoal = bb.clock.tick() - bb.activeGoalSince;
             if (onGoal < 0) onGoal = 0;
+            Mission mission = bb.mission == null ? Mission.AUTO : bb.mission;
             return "bwbot " + BwBot.VERSION
                     + " | " + (bb.enabled ? "on" : "off")
                     + " | goal=" + bb.activeGoal
@@ -244,7 +258,8 @@ public final class McAdapter {
                     + " wool=" + bb.inventory.count("wool")
                     + " ring=" + bb.bedLayersBuilt + "/" + bb.plannedBedLayers
                     + " path=" + actions.pathLength()
-                    + " | t=" + onGoal;
+                    + " | t=" + onGoal
+                    + " mission=" + mission.name();
         } catch (Throwable t) {
             logThrottled("status failed", t);
             return "bwbot " + BwBot.VERSION + " | off | error";
@@ -264,6 +279,7 @@ public final class McAdapter {
         bb = new Blackboard(clock, worldView, selfView, inventoryView, actions, map);
         loop = new BotLoop(bb, new Planner(), new TaskFactory(), log);
         bb.enabled = pendingEnabled;
+        bb.mission = pendingMission;
         enabledSpawn = new Vec(sx, sy, sz);
         discoveryPending = pendingEnabled;
         lastDiscoveryTick = Long.MIN_VALUE;
@@ -300,6 +316,12 @@ public final class McAdapter {
         MapProfile discovered = buildProfile("discovered", spawn, found.bed, found.generator, found.shopKeeper);
         bb.map = discovered;
         actions.setPrices(discovered.prices);
+        WorldModel model = WorldModel.scan(worldView, spawn, bb.enemies, DISCOVERY_RADIUS);
+        bb.model = model;
+        bb.bedStatus = model.bedStatus(bb.bed);
+        bb.enemyBeds.clear();
+        bb.enemyBeds.addAll(model.enemyBeds);
+        if (bb.mission == Mission.BRIDGE_TO_MID) bb.missionTarget = model.midPoint();
         discoveryHud = found.hudLine();
         log.line("discovery bed=" + landmark(found.bed) + " gen=" + landmark(found.generator)
                 + " shop=" + landmark(found.shopKeeper)

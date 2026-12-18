@@ -112,24 +112,15 @@ public final class Planner {
     }
 
     private static Goal missionGoal(Blackboard bb) {
-        if (bb.mission == null) return null;
-        String m = bb.mission.trim().toLowerCase(Locale.ROOT);
-        if (m.length() == 0 || "auto".equals(m) || "off".equals(m)) return null;
-        if ("gather".equals(m)) return Goal.GATHER;
-        if ("defend".equals(m)) return Goal.DEFEND_BED;
-        if ("rush".equals(m)) return Goal.RUSH_BED;
-        if ("get-emerald".equals(m) || "get_emerald".equals(m) || "emerald".equals(m)) {
-            return Goal.COLLECT_EMERALD;
+        if (bb.mission == null || bb.mission == Mission.AUTO) return null;
+        switch (bb.mission) {
+            case GATHER: return Goal.GATHER;
+            case DEFEND: return Goal.DEFEND_BED;
+            case RUSH: return Goal.RUSH_BED;
+            case GET_EMERALD: return Goal.COLLECT_EMERALD;
+            case BRIDGE_TO_MID: return Goal.BRIDGE_TO_MID;
+            default: return null;
         }
-        if ("bridge-to-mid".equals(m) || "bridge_to_mid".equals(m) || "bridge".equals(m)) {
-            return Goal.BRIDGE_TO_MID;
-        }
-        if ("mission".equals(m)) return Goal.MISSION;
-        if ("build-defence".equals(m) || "build_defence".equals(m)) return Goal.BUILD_DEFENCE;
-        if ("buy".equals(m)) return Goal.BUY;
-        if ("fight".equals(m)) return Goal.FIGHT;
-        if ("idle".equals(m) || "idle-at-base".equals(m)) return Goal.IDLE_AT_BASE;
-        return null;
     }
 
     private static boolean suppressed(Blackboard bb, Goal g) {

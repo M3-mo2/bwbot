@@ -19,6 +19,7 @@ import com.m3mo2.bwbot.core.model.WorldModel;
 import com.m3mo2.bwbot.core.tasks.BuyTaskSelfTest;
 import com.m3mo2.bwbot.core.tasks.DefendTaskSelfTest;
 import com.m3mo2.bwbot.core.tasks.GatherTaskSelfTest;
+import com.m3mo2.bwbot.core.tasks.MissionTaskSelfTest;
 import com.m3mo2.bwbot.discovery.DiscoverySelfTest;
 import com.m3mo2.bwbot.nav.NavSelfTest;
 
@@ -220,7 +221,7 @@ public final class SelfTest {
 
         FakeInventory missionInv = new FakeInventory(); missionInv.set("iron_ingot", 4);
         Blackboard missionGather = board(new FakeSelf(), missionInv, new FakeActions());
-        missionGather.mission = "gather";
+        missionGather.mission = com.m3mo2.bwbot.core.Mission.parse("gather");
         if (planner.score(missionGather, Goal.GATHER) != 1000
                 || planner.score(missionGather, Goal.BUY) != 500) {
             failures++;
@@ -236,7 +237,7 @@ public final class SelfTest {
         String[] missions = {"gather", "defend", "rush", "get-emerald", "bridge-to-mid"};
         for (String mission : missions) {
             Blackboard fleeMission = board(missionHurt, new FakeInventory(), new FakeActions());
-            fleeMission.mission = mission;
+            fleeMission.mission = com.m3mo2.bwbot.core.Mission.parse(mission);
             expect("FLEE still wins over mission " + mission, fleeMission, Goal.FLEE);
         }
 
@@ -247,6 +248,7 @@ public final class SelfTest {
         failures += DefendTaskSelfTest.run();
         failures += FightSelfTest.run();
         failures += WorldModelSelfTest.run();
+        failures += MissionTaskSelfTest.run();
 
         if (failures > 0) {
             System.out.println("FAILED " + failures + " check(s)");
