@@ -14,6 +14,7 @@ import com.m3mo2.bwbot.core.Goal;
 import com.m3mo2.bwbot.core.Log;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.TaskFactory;
+import com.m3mo2.bwbot.nav.NavSelfTest;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -145,6 +146,8 @@ public final class SelfTest {
         expect("kill switch -> stop", off, Goal.STOP);
         if (offActions.releaseCount == 0) { failures++; System.out.println("FAIL  stop did not release input"); }
         else System.out.println("PASS  stop released input (" + offActions.releaseCount + "x)");
+
+        failures += NavSelfTest.run();
 
         if (failures > 0) {
             System.out.println("FAILED " + failures + " check(s)");
