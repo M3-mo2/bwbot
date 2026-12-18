@@ -1,0 +1,125 @@
+package com.m3mo2.bwbot.core.tasks;
+
+import com.m3mo2.bwbot.api.EntityView;
+import com.m3mo2.bwbot.core.Blackboard;
+import com.m3mo2.bwbot.core.Planner;
+import com.m3mo2.bwbot.core.Task;
+import com.m3mo2.bwbot.core.TaskState;
+import com.m3mo2.bwbot.human.Humanizer;
+
+import java.util.Random;
+
+/** Closes on the nearest enemy, aims, strafes and attacks with human timing until it dies or we disengage. */
+public final class FightTask implements Task {
+    private static final double MAX_RANGE = 6.0;
+    private static final int LOST_TIMEOUT = 40;
+    private static final int NO_HIT_TIMEOUT = 40;
+    private static final float DISENGAGE_HP = 8.0f;
+
+    private final Humanizer humanizer;
+
+    private EntityView target;
+    private long acquiredTick;
+    private long lastHitLandedTick;
+    private long nextAttackTick;
+    private int reactionDelay;
+    private int lostTicks;
+    private int strafeSide = 1;
+    private long strafeFlipTick;
+    private String failure;
+
+    public FightTask() {
+        this(new Humanizer(new Random()));
+    }
+
+    public FightTask(Humanizer humanizer) {
+        this.humanizer = humanizer;
+    }
+
+    @Override public String id() { return "fight"; }
+
+    @Override public TaskState tick(Blackboard bb) {
+        long now = bb.clock.tick();
+
+        if (target != null && !target.isAlive()) {
+            return TaskState.DONE;
+        }
+
+        EntityView nearest = Planner.nearestEnemy(bb);
+        if (nearest != target) {
+            if (nearest != null) {
+                target = nearest;
+                acquiredTick = now;
+                lastHitLandedTick = now;
+                reactionDelay = humanizer.reactionTicks();
+                nextAttackTick = Long.MIN_VALUE;
+                lostTicks = 0;
+                strafeSide = 1;
+                strafeFlipTick = now + humanizer.strafeFlipTicks();
+            } else {
+                target = null;
+            }
+        }
+
+        if (target == null) {
+            lostTicks++;
+            return lostTicks >= LOST_TIMEOUT ? TaskState.DONE : TaskState.RUNNING;
+        }
+
+        double distance = Planner.distance(bb, target);
+        if (distance > MAX_RANGE) {
+            lostTicks++;
+            if (lostTicks >= LOST_TIMEOUT) return TaskState.DONE;
+        } else {
+            lostTicks = 0;
+        }
+
+        if (bb.self.health() <= DISENGAGE_HP) {
+            failure = "disengage";
+            return TaskState.FAILED;
+        }
+        if (now - lastHitLandedTick >= NO_HIT_TIMEOUT) {
+            failure = "disengage";
+            return TaskState.FAILED;
+        }
+
+        if (now >= strafeFlipTick) {
+            strafeSide = -strafeSide;
+            strafeFlipTick = now + humanizer.strafeFlipTicks();
+        }
+        strafe(bb);
+
+        boolean aimed = bb.actions.aimAt(target.x(), target.y() + 1.6, target.z());
+        if (aimed && now - acquiredTick >= reactionDelay && now >= nextAttackTick) {
+            nextAttackTick = now + humanizer.hitGapTicks();
+            if (bb.actions.attack()) {
+                lastHitLandedTick = now;
+            }
+        }
+
+        return TaskState.RUNNING;
+    }
+
+    private void strafe(Blackboard bb) {
+        double dx = target.x() - bb.self.x();
+        double dz = target.z() - bb.self.z();
+        double len = Math.sqrt(dx * dx + dz * dz);
+        double nx;
+        double nz;
+        if (len < 1e-6) {
+            nx = 1.0;
+            nz = 0.0;
+        } else {
+            nx = -dz / len;
+            nz = dx / len;
+        }
+        int x = (int) Math.round(target.x() + nx * 2.0 * strafeSide);
+        int y = (int) Math.round(target.y());
+        int z = (int) Math.round(target.z() + nz * 2.0 * strafeSide);
+        bb.actions.stepToward(x, y, z);
+    }
+
+    @Override public String failure() { return failure; }
+
+    @Override public void onExit(Blackboard bb) { bb.actions.releaseAll(); }
+}
