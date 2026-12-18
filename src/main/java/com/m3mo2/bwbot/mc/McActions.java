@@ -1,6 +1,7 @@
 package com.m3mo2.bwbot.mc;
 
 import com.m3mo2.bwbot.api.Actions;
+import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
 import com.m3mo2.bwbot.nav.Pathfinder;
 import com.m3mo2.bwbot.nav.Step;
@@ -67,6 +68,8 @@ public final class McActions implements Actions {
     private String heldItem;
     private boolean pendingClick;
     private int pendingClickSlot = -1;
+    private Vec shopKeeper;
+    private long shopUseTick = Long.MIN_VALUE;
 
     public McActions(Minecraft mc, WorldView world) {
         this.mc = mc;
@@ -407,6 +410,37 @@ public final class McActions implements Actions {
         }
     }
 
+    /** Position of the discovered shop keeper, used by {@link #openShop()}. */
+    public void setShopKeeper(Vec position) {
+        this.shopKeeper = position;
+    }
+
+    @Override
+    public boolean openShop() {
+        try {
+            markAction();
+            if (!alive()) return false;
+            if (shopUseTick != Long.MIN_VALUE) {
+                boolean open = mc.currentScreen instanceof GuiContainer;
+                shopUseTick = Long.MIN_VALUE;
+                return open;
+            }
+            if (mc.currentScreen != null) {
+                return mc.currentScreen instanceof GuiContainer;
+            }
+            Vec shop = shopKeeper;
+            if (shop == null) return false;
+            if (!aimAt(shop.x + 0.5D, shop.y + 1.0D, shop.z + 0.5D)) return false;
+            setKey(mc.gameSettings.keyBindUseItem, true);
+            useOneShot = true;
+            shopUseTick = tick;
+            return false;
+        } catch (Throwable t) {
+            logError("openShop", t);
+            return false;
+        }
+    }
+
     @Override
     public void releaseAll() {
         try {
@@ -438,6 +472,7 @@ public final class McActions implements Actions {
             jumpOneShot = false;
             useOneShot = false;
             attackOneShot = false;
+            shopUseTick = Long.MIN_VALUE;
         } catch (Throwable ignored) {
         }
     }

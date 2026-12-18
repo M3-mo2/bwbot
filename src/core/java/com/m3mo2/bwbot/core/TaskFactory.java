@@ -1,5 +1,6 @@
 package com.m3mo2.bwbot.core;
 
+import com.m3mo2.bwbot.core.tasks.BuyTask;
 import com.m3mo2.bwbot.core.tasks.FightTask;
 import com.m3mo2.bwbot.core.tasks.GatherTask;
 import com.m3mo2.bwbot.core.tasks.IdleTask;
@@ -16,6 +17,8 @@ public final class TaskFactory {
                 return new MoveToTask(bb.map.spawn.x, bb.map.spawn.y, bb.map.spawn.z, 300);
             case GATHER:
                 return new GatherTask(12);
+            case BUY:
+                return new BuyTask();
             case FIGHT:
                 return new FightTask();
             default:

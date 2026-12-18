@@ -1,0 +1,216 @@
+package com.m3mo2.bwbot.core.tasks;
+
+import com.m3mo2.bwbot.api.Actions;
+import com.m3mo2.bwbot.api.Clock;
+import com.m3mo2.bwbot.api.InventoryView;
+import com.m3mo2.bwbot.api.MapProfile;
+import com.m3mo2.bwbot.api.SelfView;
+import com.m3mo2.bwbot.api.Vec;
+import com.m3mo2.bwbot.api.WorldView;
+import com.m3mo2.bwbot.core.Blackboard;
+import com.m3mo2.bwbot.core.TaskState;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Headless checks for BuyTask: walk to the shop, open the GUI at most once per 20 ticks, buy and fail cleanly. */
+public final class BuyTaskSelfTest {
+    private static int failures;
+
+    static final class FakeClock implements Clock {
+        long t;
+        @Override public long tick() { return t; }
+        void advance(int n) { t += n; }
+    }
+
+    static final class FakeWorld implements WorldView {
+        @Override public String blockId(int x, int y, int z) { return "air"; }
+        @Override public boolean isAir(int x, int y, int z) { return true; }
+        @Override public boolean canModify(int x, int y, int z) { return true; }
+        @Override public boolean isSolid(int x, int y, int z) { return false; }
+    }
+
+    static final class FakeSelf implements SelfView {
+        double x = 0, y = 64, z = 0;
+        @Override public double x() { return x; }
+        @Override public double y() { return y; }
+        @Override public double z() { return z; }
+        @Override public float yaw() { return 0; }
+        @Override public float pitch() { return 0; }
+        @Override public float health() { return 20f; }
+        @Override public boolean onGround() { return true; }
+        @Override public boolean isSneaking() { return false; }
+        @Override public int selectedSlot() { return 0; }
+    }
+
+    static final class FakeInventory implements InventoryView {
+        final Map<String, Integer> items = new HashMap<String, Integer>();
+        @Override public int count(String item) { Integer n = items.get(item); return n == null ? 0 : n; }
+        @Override public int freeSlots() { return 8; }
+        @Override public String itemInSlot(int slot) { return null; }
+        void set(String item, int n) { items.put(item, n); }
+    }
+
+    static final class FakeActions implements Actions {
+        int stepCalls;
+        int lastX, lastY, lastZ;
+        int openShopCalls;
+        boolean openShopResult;
+        int buyCalls;
+        String lastBuyItem;
+        boolean buyResult = true;
+        int releaseCalls;
+
+        @Override public boolean aimAt(double x, double y, double z) { return true; }
+        @Override public boolean hold(String item) { return true; }
+        @Override public boolean stepToward(int x, int y, int z) {
+            stepCalls++;
+            lastX = x; lastY = y; lastZ = z;
+            return false;
+        }
+        @Override public boolean jump() { return true; }
+        @Override public boolean placeBlock(int x, int y, int z) { return true; }
+        @Override public boolean breakBlock(int x, int y, int z) { return true; }
+        @Override public boolean attack() { return true; }
+        @Override public boolean buy(String item) {
+            buyCalls++;
+            lastBuyItem = item;
+            return buyResult;
+        }
+        @Override public boolean openShop() {
+            openShopCalls++;
+            return openShopResult;
+        }
+        @Override public void releaseAll() { releaseCalls++; }
+    }
+
+    private static void check(String what, boolean ok, String detail) {
+        if (ok) {
+            System.out.println("PASS  " + what);
+        } else {
+            failures++;
+            System.out.println("FAIL  " + what + (detail == null ? "" : ": " + detail));
+        }
+    }
+
+    private static Blackboard board(FakeClock clock, FakeSelf self, FakeInventory inv,
+                                    FakeActions actions, Vec shop) {
+        Map<String, Integer> prices = new HashMap<String, Integer>();
+        prices.put("wool", 4);
+        prices.put("stone_sword", 10);
+        MapProfile map = new MapProfile("test", new Vec(0, 64, 0), new Vec(4, 64, 4),
+                new Vec(2, 64, 0), shop, "north", prices, Arrays.asList("wool", "stone_sword"));
+        Blackboard bb = new Blackboard(clock, new FakeWorld(), self, inv, actions, map);
+        bb.shop = shop;
+        return bb;
+    }
+
+    public static int run() {
+        failures = 0;
+        Vec shop = new Vec(10, 64, 0);
+
+        FakeClock clockA = new FakeClock();
+        FakeSelf selfA = new FakeSelf();
+        FakeInventory invA = new FakeInventory();
+        invA.set("iron_ingot", 4);
+        FakeActions actionsA = new FakeActions();
+        Blackboard bbA = board(clockA, selfA, invA, actionsA, shop);
+        TaskState stateA = new BuyTask().tick(bbA);
+        check("far from shop walks to the shop, does not open GUI",
+                stateA == TaskState.RUNNING && actionsA.stepCalls == 1
+                        && actionsA.lastX == shop.x && actionsA.lastY == shop.y && actionsA.lastZ == shop.z
+                        && actionsA.openShopCalls == 0,
+                "state=" + stateA + " steps=" + actionsA.stepCalls + " open=" + actionsA.openShopCalls);
+
+        FakeClock clockB = new FakeClock();
+        FakeSelf selfB = new FakeSelf();
+        selfB.x = shop.x; selfB.y = shop.y; selfB.z = shop.z;
+        FakeInventory invB = new FakeInventory();
+        invB.set("iron_ingot", 4);
+        FakeActions actionsB = new FakeActions();
+        actionsB.openShopResult = false;
+        Blackboard bbB = board(clockB, selfB, invB, actionsB, shop);
+        BuyTask taskB = new BuyTask();
+        taskB.tick(bbB);
+        int afterFirst = actionsB.openShopCalls;
+        for (int i = 0; i < 19; i++) {
+            clockB.advance(1);
+            taskB.tick(bbB);
+        }
+        int beforePeriod = actionsB.openShopCalls;
+        clockB.advance(1);
+        taskB.tick(bbB);
+        check("openShop at most once per 20 ticks",
+                afterFirst == 1 && beforePeriod == 1 && actionsB.openShopCalls == 2,
+                "first=" + afterFirst + " after19=" + beforePeriod + " after20=" + actionsB.openShopCalls);
+
+        FakeClock clockC = new FakeClock();
+        FakeSelf selfC = new FakeSelf();
+        selfC.x = shop.x; selfC.y = shop.y; selfC.z = shop.z;
+        FakeInventory invC = new FakeInventory();
+        invC.set("iron_ingot", 14);
+        FakeActions actionsC = new FakeActions();
+        actionsC.openShopResult = true;
+        actionsC.buyResult = true;
+        Blackboard bbC = board(clockC, selfC, invC, actionsC, shop);
+        BuyTask taskC = new BuyTask();
+        TaskState openC = taskC.tick(bbC);
+        clockC.advance(1);
+        TaskState stateC = taskC.tick(bbC);
+        check("buys cheapest affordable item and returns DONE on success",
+                openC == TaskState.RUNNING && stateC == TaskState.DONE
+                        && actionsC.buyCalls == 1 && "wool".equals(actionsC.lastBuyItem),
+                "open=" + openC + " state=" + stateC + " buyCalls=" + actionsC.buyCalls
+                        + " item=" + actionsC.lastBuyItem);
+
+        FakeClock clockD = new FakeClock();
+        FakeSelf selfD = new FakeSelf();
+        selfD.x = shop.x; selfD.y = shop.y; selfD.z = shop.z;
+        FakeInventory invD = new FakeInventory();
+        invD.set("iron_ingot", 4);
+        FakeActions actionsD = new FakeActions();
+        actionsD.openShopResult = true;
+        actionsD.buyResult = false;
+        Blackboard bbD = board(clockD, selfD, invD, actionsD, shop);
+        BuyTask taskD = new BuyTask();
+        TaskState stateD = taskD.tick(bbD);
+        for (int i = 0; i < 10 && stateD == TaskState.RUNNING; i++) {
+            clockD.advance(1);
+            stateD = taskD.tick(bbD);
+        }
+        check("three refused buys fail with the item in failure()",
+                stateD == TaskState.FAILED && actionsD.buyCalls == 3
+                        && "buy refused: wool".equals(taskD.failure()),
+                "state=" + stateD + " buys=" + actionsD.buyCalls + " reason=" + taskD.failure());
+
+        FakeClock clockE = new FakeClock();
+        FakeSelf selfE = new FakeSelf();
+        selfE.x = shop.x; selfE.y = shop.y; selfE.z = shop.z;
+        FakeInventory invE = new FakeInventory();
+        invE.set("iron_ingot", 4);
+        FakeActions actionsE = new FakeActions();
+        actionsE.openShopResult = false;
+        Blackboard bbE = board(clockE, selfE, invE, actionsE, shop);
+        BuyTask taskE = new BuyTask();
+        TaskState stateE = TaskState.RUNNING;
+        for (int i = 0; i < 300 && stateE == TaskState.RUNNING; i++) {
+            stateE = taskE.tick(bbE);
+            clockE.advance(1);
+        }
+        check("returns FAILED after 300 idle ticks",
+                stateE == TaskState.FAILED && "shop timeout".equals(taskE.failure()),
+                "state=" + stateE + " reason=" + taskE.failure());
+
+        return failures;
+    }
+
+    public static void main(String[] args) {
+        int failed = run();
+        if (failed > 0) {
+            System.out.println("BUY FAILED " + failed + " check(s)");
+            System.exit(1);
+        }
+        System.out.println("BUY ALL CHECKS PASSED");
+    }
+}

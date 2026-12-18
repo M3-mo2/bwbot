@@ -26,6 +26,9 @@ public interface Actions {
     /** Open the shop keeper's GUI and buy one unit of {@code item}; false when it cannot be afforded. */
     boolean buy(String item);
 
+    /** Aim at the shop keeper and press use once; true when a container screen is open on the following tick. */
+    default boolean openShop() { return false; }
+
     /** Stop every held key and pending click. Called on failure, on death, and by the kill switch. */
     void releaseAll();
 }

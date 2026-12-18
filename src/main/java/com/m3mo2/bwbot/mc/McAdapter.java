@@ -166,6 +166,7 @@ public final class McAdapter {
         int sy = (int) Math.floor(player.posY);
         int sz = (int) Math.floor(player.posZ);
         MapProfile map = buildProfile("placeholder", new Vec(sx, sy, sz), null, null, null);
+        actions.setShopKeeper(map.shopKeeper);
         bb = new Blackboard(clock, worldView, selfView, inventoryView, actions, map);
         loop = new BotLoop(bb, new Planner(), new TaskFactory(), log);
         enabledSpawn = new Vec(sx, sy, sz);
@@ -196,6 +197,7 @@ public final class McAdapter {
         bb.bed = found.bed;
         bb.generator = found.generator;
         bb.shop = found.shopKeeper;
+        actions.setShopKeeper(found.shopKeeper);
         bb.map = buildProfile("discovered", spawn, found.bed, found.generator, found.shopKeeper);
         discoveryHud = found.hudLine();
         log.line("discovery bed=" + landmark(found.bed) + " gen=" + landmark(found.generator)
