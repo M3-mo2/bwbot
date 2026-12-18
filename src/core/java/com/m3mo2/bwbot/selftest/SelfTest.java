@@ -162,6 +162,7 @@ public final class SelfTest {
         failures += BuyTaskSelfTest.run();
         failures += DefendTaskSelfTest.run();
         failures += FightSelfTest.run();
+        failures += WorldModelSelfTest.run();
 
         if (failures > 0) {
             System.out.println("FAILED " + failures + " check(s)");
