@@ -24,6 +24,8 @@ public final class TaskFactory {
                 return new FightTask();
             case DEFEND_BED:
                 return new DefendTask();
+            case BUILD_DEFENCE:
+                return new DefendTask();
             default:
                 return new IdleTask(goal.name());
         }
