@@ -20,7 +20,8 @@ FORGE_VER="11.14.4.1563"
 MC_VER="1.8"
 
 need() { command -v "$1" >/dev/null || { echo "missing $1"; exit 1; }; }
-need curl; need unzip; need python3; need java
+need curl; need unzip; need python3
+# java is not assumed on the host: JDK 8 is downloaded below and used explicitly.
 
 # ---- 1. JDK 8 (javac, not just a JRE) ---------------------------------------------------------------------
 if [ ! -x "$T/jdk8u512-b09/bin/javac" ]; then
@@ -31,9 +32,10 @@ if [ ! -x "$T/jdk8u512-b09/bin/javac" ]; then
   tar xzf /tmp/jdk8.tar.gz -C "$T"
   mv "$T"/jdk8u* "$T/jdk8u512-b09" 2>/dev/null || true
 fi
+[ -x "$T/jdk8u512-b09/bin/javac" ] || { echo "JDK 8 extraction failed: no $T/jdk8u512-b09/bin/javac"; exit 1; }
 
 # ---- 2. Forge universal (carries deobfuscation_data-1.8.lzma) ----------------------------------------------
-if [ ! -f "$V18/forge18-universal.jar" ]; then
+if [ ! -f "$V18/forge18-raw.jar" ]; then
   echo "== downloading Forge $FORGE_VER"
   curl -sL -o "$V18/forge18-raw.jar" \
     "https://maven.minecraftforge.net/net/minecraftforge/forge/1.8-$FORGE_VER/forge-1.8-$FORGE_VER-universal.jar"
@@ -53,6 +55,20 @@ EOF
   curl -sL -o "$V18/client18-raw.jar" "$jar"
 fi
 
+# ---- 3b. vanilla 1.8 server (dedicated classes FML references; used only as an inheritance library) --------
+if [ ! -f "$V18/server18-raw.jar" ]; then
+  echo "== downloading Minecraft $MC_VER server (inheritance library for the Forge remap)"
+  url=$(python3 - <<'EOF'
+import json, urllib.request
+m = json.load(urllib.request.urlopen("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"))
+print([v for v in m['versions'] if v['id'] == '1.8'][0]['url'])
+EOF
+)
+  meta=$(curl -sL "$url")
+  jar=$(echo "$meta" | python3 -c "import json,sys; print(json.load(sys.stdin)['downloads']['server']['url'])")
+  curl -sL -o "$V18/server18-raw.jar" "$jar"
+fi
+
 # ---- 4. MCP names: 1.8 shares the stable-22 name set with 1.8.9 for the members that survive ----------------
 if [ ! -f "$T/mcp/methods.csv" ]; then
   echo "== downloading MCP stable-22 names"
@@ -60,9 +76,15 @@ if [ ! -f "$T/mcp/methods.csv" ]; then
   unzip -o -q /tmp/mcp.zip -d "$T/mcp"
 fi
 
-# ---- 5. FART (the official remapper) ----------------------------------------------------------------------
+# ---- 5. FART (the official remapper) and compile-time libraries -------------------------------------------
 [ -f "$T/fart.jar" ] || curl -sL -o "$T/fart.jar" \
   "https://maven.minecraftforge.net/net/minecraftforge/ForgeAutoRenamingTool/1.0.6/ForgeAutoRenamingTool-1.0.6-all.jar"
+[ -f "$T/guava.jar" ] || curl -sL -o "$T/guava.jar" \
+  "https://repo1.maven.org/maven2/com/google/guava/guava/17.0/guava-17.0.jar"
+[ -f "$T/lwjgl.jar" ] || curl -sL -o "$T/lwjgl.jar" \
+  "https://repo1.maven.org/maven2/org/lwjgl/lwjgl/lwjgl/2.9.1/lwjgl-2.9.1.jar"
+[ -f "$T/lwjgl_util.jar" ] || curl -sL -o "$T/lwjgl_util.jar" \
+  "https://repo1.maven.org/maven2/org/lwjgl/lwjgl/lwjgl_util/2.9.1/lwjgl_util-2.9.1.jar"
 
 # ---- 6. obf -> SRG from the lzma Forge ships --------------------------------------------------------------
 if [ ! -f "$V18/deobf18.srg" ]; then
@@ -92,8 +114,13 @@ if [ ! -f "$V18/mc-readable18.jar" ]; then
 fi
 if [ ! -f "$V18/forge18-universal.jar" ]; then
   echo "== remapping Forge to MCP names"
+  # Forge's universal jar references both client and dedicated-server vanilla classes. FART resolves the
+  # hierarchy while renaming, so those raw jars (plus the libraries it links against) must be supplied as
+  # inheritance libraries or it dies with an NPE on FMLServerHandler's reference to the dedicated server.
   "$T/jdk8u512-b09/bin/java" -jar "$T/fart.jar" --input "$V18/forge18-raw.jar" \
-     --output "$V18/forge18-universal.jar" --map "$V18/readable18.srg" --threads 2
+     --output "$V18/forge18-universal.jar" --map "$V18/readable18.srg" \
+     --lib "$V18/client18-raw.jar" --lib "$V18/server18-raw.jar" \
+     --lib "$T/lwjgl.jar" --lib "$T/lwjgl_util.jar" --lib "$T/guava.jar" --threads 2
 fi
 
 echo "== toolchain ready"
