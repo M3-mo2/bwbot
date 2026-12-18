@@ -13,6 +13,7 @@ import com.m3mo2.bwbot.core.Mission;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.TaskFactory;
 import com.m3mo2.bwbot.core.model.WorldModel;
+import com.m3mo2.bwbot.core.model.BedStatus;
 import com.m3mo2.bwbot.core.tasks.DefendTask;
 import com.m3mo2.bwbot.discovery.DiscoveredMap;
 import com.m3mo2.bwbot.discovery.MapDiscovery;
@@ -253,7 +254,7 @@ public final class McAdapter {
                     + " task=" + taskId
                     + " | hp=" + bb.self.health()
                     + " iron=" + bb.iron()
-                    + " | bed=" + (bb.bed == null ? "?" : "found")
+                    + " | bed=" + (bb.bed == null ? "?" : (bb.bedStatus == BedStatus.GONE ? "GONE" : "found"))
                     + " gen=" + (bb.generator == null ? "?" : "found")
                     + " shop=" + (bb.shop == null ? "?" : "found")
                     + " wool=" + bb.inventory.count("wool")
@@ -307,17 +308,24 @@ public final class McAdapter {
 
         List<EntityView> world = allEntities();
         DiscoveredMap found = discovery.discover(worldView, selfView, world, DISCOVERY_RADIUS);
-        bb.bed = found.bed;
+        // Our bed is locked once found: if it is destroyed the nearest remaining bed block belongs to someone
+        // else, and adopting it would make the bot defend (and report "bed=found" for) the enemy's bed.
+        if (bb.bed == null) {
+            bb.bed = found.bed;
+        } else if (WorldModel.bedStatus(worldView, bb.bed) != BedStatus.OK
+                && bb.bedStatus != BedStatus.GONE) {
+            bb.bed = found.bed;   // first runs: discovery was still settling, allow the better candidate
+        }
         bb.generator = found.generator;
         bb.shop = found.shopKeeper;
         actions.setShopKeeper(found.shopKeeper);
-        MapProfile discovered = buildProfile("discovered", spawn, found.bed, found.generator, found.shopKeeper);
+        MapProfile discovered = buildProfile("discovered", spawn, bb.bed, found.generator, found.shopKeeper);
         bb.map = discovered;
         actions.setPrices(discovered.prices);
         // One scan per discovery run feeds the arbiter: islands/mid/gem sites, enemy beds, bed status.
         WorldModel model = WorldModel.scan(worldView, spawn, world, DISCOVERY_RADIUS);
         bb.model = model;
-        bb.bedStatus = WorldModel.bedStatus(worldView, found.bed);
+        bb.bedStatus = WorldModel.bedStatus(worldView, bb.bed);
         bb.enemyBeds.clear();
         bb.enemyBeds.addAll(model.enemyBeds);
         if (bb.mission == Mission.BRIDGE_TO_MID) bb.missionTarget = model.midPoint();
