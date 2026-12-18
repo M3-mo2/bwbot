@@ -13,3 +13,4 @@ fi
 # `--release` does not exist on JDK 8 itself, and `-source/-target` works on every JDK from 8 up.
 "$JAVAC" -encoding UTF-8 -source 1.8 -target 1.8 -Xlint:-options -d "$OUT/classes" @"$OUT/sources.txt"
 "$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.selftest.SelfTest
+"$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.sim.SimSelfTest
