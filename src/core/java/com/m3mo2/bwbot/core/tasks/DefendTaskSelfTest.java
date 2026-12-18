@@ -8,6 +8,9 @@ import com.m3mo2.bwbot.api.SelfView;
 import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
 import com.m3mo2.bwbot.core.Blackboard;
+import com.m3mo2.bwbot.core.Goal;
+import com.m3mo2.bwbot.core.Task;
+import com.m3mo2.bwbot.core.TaskFactory;
 import com.m3mo2.bwbot.core.TaskState;
 
 import java.util.ArrayList;
@@ -30,7 +33,11 @@ public final class DefendTaskSelfTest {
 
     static final class FakeWorld implements WorldView {
         final Set<String> filled = new HashSet<String>();
-        @Override public String blockId(int x, int y, int z) { return isAir(x, y, z) ? "air" : "wool"; }
+        final Map<String, String> ids = new HashMap<String, String>();
+        @Override public String blockId(int x, int y, int z) {
+            String id = ids.get(x + "," + y + "," + z);
+            return id != null ? id : (isAir(x, y, z) ? "air" : "wool");
+        }
         @Override public boolean isAir(int x, int y, int z) { return y >= 64 && !filled.contains(x + "," + y + "," + z); }
         @Override public boolean canModify(int x, int y, int z) { return true; }
         @Override public boolean isSolid(int x, int y, int z) { return false; }
@@ -58,11 +65,12 @@ public final class DefendTaskSelfTest {
     static final class FakeActions implements Actions {
         final List<String> placed = new ArrayList<String>();
         final List<String> holds = new ArrayList<String>();
+        final List<String> steps = new ArrayList<String>();
         boolean holdOk = true;
         String refuseCell;
         @Override public boolean aimAt(double x, double y, double z) { return true; }
         @Override public boolean hold(String item) { holds.add(item); return holdOk; }
-        @Override public boolean stepToward(int x, int y, int z) { return true; }
+        @Override public boolean stepToward(int x, int y, int z) { steps.add(x + "," + y + "," + z); return true; }
         @Override public boolean jump() { return true; }
         @Override public boolean placeBlock(int x, int y, int z) {
             String key = x + "," + y + "," + z;
@@ -148,6 +156,63 @@ public final class DefendTaskSelfTest {
                 stateE == TaskState.FAILED && "cannot place at 4,64,3".equals(taskE.failure())
                         && actionsE.holds.size() == 3,
                 "state=" + stateE + " reason=" + taskE.failure() + " attempts=" + actionsE.holds.size());
+
+        FakeWorld worldF = new FakeWorld();
+        worldF.ids.put("5,64,4", "bed");
+        FakeActions actionsF = new FakeActions();
+        DefendTask taskF = new DefendTask();
+        TaskState stateF = runToEnd(taskF, board(worldF, new FakeSelf(), actionsF, "north"));
+        Set<String> uniqueF = new HashSet<String>(actionsF.placed);
+        check("two-cell bed places 10 unique ring cells, first on rush side, DONE",
+                stateF == TaskState.DONE && actionsF.placed.size() == 10
+                        && uniqueF.size() == 10
+                        && "4,64,3".equals(actionsF.placed.get(0))
+                        && !actionsF.placed.contains("4,64,4")
+                        && !actionsF.placed.contains("5,64,4"),
+                "state=" + stateF + " placed=" + actionsF.placed);
+
+        FakeWorld worldG = new FakeWorld();
+        worldG.ids.put("4,64,3", "wool");
+        FakeActions actionsG = new FakeActions();
+        DefendTask taskG = new DefendTask();
+        TaskState stateG = runToEnd(taskG, board(worldG, new FakeSelf(), actionsG, "north"));
+        check("non-air block id is treated as filled and skipped",
+                stateG == TaskState.DONE && actionsG.placed.size() == 7
+                        && !actionsG.placed.contains("4,64,3"),
+                "state=" + stateG + " placed=" + actionsG.placed);
+
+        FakeSelf selfH = new FakeSelf();
+        selfH.x = 20.5; selfH.y = 64; selfH.z = 2.5;
+        FakeActions actionsH = new FakeActions();
+        DefendTask taskH = new DefendTask();
+        TaskState stateH = taskH.tick(board(new FakeWorld(), selfH, actionsH, "north"));
+        check("far cell requests stepToward a standable cell instead of placing",
+                stateH == TaskState.RUNNING && actionsH.placed.isEmpty()
+                        && actionsH.steps.contains("5,64,3"),
+                "state=" + stateH + " steps=" + actionsH.steps + " placed=" + actionsH.placed);
+
+        WorldView noFloor = new WorldView() {
+            @Override public String blockId(int x, int y, int z) { return "air"; }
+            @Override public boolean isAir(int x, int y, int z) { return true; }
+            @Override public boolean canModify(int x, int y, int z) { return true; }
+            @Override public boolean isSolid(int x, int y, int z) { return false; }
+        };
+        FakeActions actionsI = new FakeActions();
+        DefendTask taskI = new DefendTask();
+        FakeSelf selfI = new FakeSelf();
+        Map<String, Integer> pricesI = new HashMap<String, Integer>();
+        MapProfile mapI = new MapProfile("test", new Vec(0, 64, 0), new Vec(4, 64, 4), new Vec(2, 64, 0),
+                new Vec(-6, 64, 0), "north", pricesI, Arrays.asList("wool"));
+        Blackboard boardI = new Blackboard(new FakeClock(), noFloor, selfI, new FakeInventory(), actionsI, mapI);
+        TaskState stateI = runToEnd(taskI, boardI);
+        check("cell with no standable spot nearby is skipped",
+                stateI == TaskState.DONE && actionsI.placed.isEmpty() && actionsI.steps.isEmpty(),
+                "state=" + stateI + " placed=" + actionsI.placed + " steps=" + actionsI.steps);
+
+        TaskFactory factory = new TaskFactory();
+        Task buildTask = factory.create(Goal.BUILD_DEFENCE,
+                board(new FakeWorld(), new FakeSelf(), new FakeActions(), "north"));
+        check("BUILD_DEFENCE uses DefendTask", "defend".equals(buildTask.id()), "task=" + buildTask.id());
 
         return failures;
     }

@@ -325,14 +325,20 @@ public final class McAdapter {
         try {
             if (bb == null) return;
             int filled = 0;
+            int total = 0;
             if (bb.bed != null) {
-                List<int[]> ring = DefendTask.ring(bb.bed, "north");
+                Vec second = DefendTask.secondBedCell(bb.bed, worldView);
+                List<int[]> ring = second == null
+                        ? DefendTask.ring(bb.bed, "north")
+                        : DefendTask.ring(bb.bed, second, "north");
+                total = ring.size();
                 for (int i = 0; i < ring.size(); i++) {
                     int[] c = ring.get(i);
                     if (!worldView.isAir(c[0], c[1], c[2])) filled++;
                 }
             }
-            bb.bedLayersBuilt = filled >= 8 ? bb.plannedBedLayers : (filled >= 4 ? 1 : 0);
+            bb.bedLayersBuilt = total > 0 && filled >= total
+                    ? bb.plannedBedLayers : (filled >= 4 ? 1 : 0);
             bb.bedExposed = bb.bed != null && bb.bedLayersBuilt < bb.plannedBedLayers;
             bb.generatorHasLoot = bb.generator != null && lootNearGenerator(bb.generator);
         } catch (Throwable t) {
