@@ -13,27 +13,31 @@ JAVA="$T/jdk8u512-b09/bin"; [ -x "$JAVA/javac" ] || JAVA="$(dirname "$(command -
 FART="$T/fart.jar"
 CP="$V/mc-readable18.jar:$V/forge18-universal.jar:$T/lwjgl.jar:$T/lwjgl_util.jar:$T/guava.jar"
 
-OUT="$ROOT/build"; rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/reobf" "$OUT/stage"
+OUT="$ROOT/build"; rm -rf "$OUT"; mkdir -p "$OUT/mcp" "$OUT/classes" "$OUT/reobf" "$OUT/stage"
 VERSION="0.1.0"
 JAR="$OUT/bwbot-$VERSION.jar"
 
 echo "== 1/4 compile (MCP names)"
 find "$ROOT/src/main/java" "$ROOT/src/core/java" -name '*.java' > "$OUT/sources.txt"
-"$JAVA/javac" -Xlint:-options -source 1.8 -target 1.8 -cp "$CP" -d "$OUT/classes" @"$OUT/sources.txt"
+"$JAVA/javac" -encoding UTF-8 -Xlint:-options -source 1.8 -target 1.8 -cp "$CP" -d "$OUT/mcp" @"$OUT/sources.txt"
 
 echo "== 2/4 reobfuscate (MCP -> SRG)"
 # FART resolves the class hierarchy, so it must see our classes inside the Minecraft jar: merge, remap, extract.
 cp "$V/mc-readable18.jar" "$OUT/combined.jar"
-( cd "$OUT/classes" && jar uf "$OUT/combined.jar" . )
-"$JAVA/java" -jar "$FART" --input "$OUT/combined.jar" --output "$OUT/reobf-all.jar" --map "$V/reverse18.srg" --threads 2
-( cd "$OUT/reobf" && jar xf "$OUT/reobf-all.jar" com/m3mo2 )
+( cd "$OUT/mcp" && "$JAVA/jar" uf "$OUT/combined.jar" . )
+if ! "$JAVA/java" -jar "$FART" --input "$OUT/combined.jar" --output "$OUT/reobf-all.jar" \
+        --map "$V/reverse18.srg" --threads 2 > "$OUT/fart.log" 2>&1; then
+  echo "FART failed:"; tail -40 "$OUT/fart.log"; exit 1
+fi
+( cd "$OUT/reobf" && "$JAVA/jar" xf "$OUT/reobf-all.jar" com/m3mo2 )
+cp -r "$OUT/reobf/." "$OUT/classes/"
 
 echo "== 3/4 verify SRG symbols"
 python3 "$T/verify_srg_symbols.py" "$OUT/classes" "$V/deobf18.srg" || {
   echo "the jar would throw NoSuchMethodError at runtime - not packing it"; exit 1; }
 
 echo "== 4/4 pack"
-cp -r "$OUT/reobf/com" "$OUT/stage/" 2>/dev/null || cp -r "$OUT/reobf/." "$OUT/stage/"
+cp -r "$OUT/classes/." "$OUT/stage/"
 cat > "$OUT/stage/mcmod.info" <<EOF
 [{
   "modid": "bwbot",
@@ -46,6 +50,6 @@ cat > "$OUT/stage/mcmod.info" <<EOF
   "logoFile": ""
 }]
 EOF
-( cd "$OUT/stage" && jar cf "$JAR" . )
+( cd "$OUT/stage" && "$JAVA/jar" cf "$JAR" . )
 echo "== built $JAR"
 unzip -l "$JAR" | tail -3

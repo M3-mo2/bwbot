@@ -52,28 +52,35 @@ def load_map(path: Path) -> tuple[set[str], set[str]]:
     return methods, fields
 
 
+def iter_classes(target: Path):
+    if target.is_dir():
+        for path in sorted(target.rglob("*.class")):
+            yield path.relative_to(target).as_posix(), path.read_bytes()
+        return
+    with zipfile.ZipFile(target) as z:
+        for name in z.namelist():
+            if name.endswith(".class"):
+                yield name, z.read(name)
+
+
 def scan_jar(jar: Path, mcp_names: tuple[str, ...]) -> tuple[set[str], set[str], dict[str, int], set[str]]:
     used_m, used_f = set(), set()
     per_class: dict[str, int] = {}
     leaks: set[str] = set()
-    with zipfile.ZipFile(jar) as z:
-        for name in z.namelist():
-            if not name.endswith(".class"):
-                continue
-            data = z.read(name)
-            out = subprocess.run(["strings", "-n", "4"], input=data,
-                                 capture_output=True).stdout
-            count = 0
-            for s in (x.decode("latin-1") for x in out.split(b"\n")):
-                if s.startswith("func_") and s.count("_") >= 2:
-                    used_m.add(s)
-                    count += 1
-                elif s.startswith("field_") and s.count("_") >= 2:
-                    used_f.add(s)
-                    count += 1
-                elif s in mcp_names:
-                    leaks.add(s)
-            per_class[name] = count
+    for name, data in iter_classes(jar):
+        out = subprocess.run(["strings", "-n", "4"], input=data,
+                             capture_output=True).stdout
+        count = 0
+        for s in (x.decode("latin-1") for x in out.split(b"\n")):
+            if s.startswith("func_") and s.count("_") >= 2:
+                used_m.add(s)
+                count += 1
+            elif s.startswith("field_") and s.count("_") >= 2:
+                used_f.add(s)
+                count += 1
+            elif s in mcp_names:
+                leaks.add(s)
+        per_class[name] = count
     return used_m, used_f, per_class, leaks
 
 
