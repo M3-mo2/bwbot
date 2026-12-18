@@ -15,6 +15,7 @@ import com.m3mo2.bwbot.core.Log;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.TaskFactory;
 import com.m3mo2.bwbot.core.tasks.BuyTaskSelfTest;
+import com.m3mo2.bwbot.core.tasks.DefendTaskSelfTest;
 import com.m3mo2.bwbot.core.tasks.GatherTaskSelfTest;
 import com.m3mo2.bwbot.discovery.DiscoverySelfTest;
 import com.m3mo2.bwbot.nav.NavSelfTest;
@@ -154,6 +155,7 @@ public final class SelfTest {
         failures += DiscoverySelfTest.run();
         failures += GatherTaskSelfTest.run();
         failures += BuyTaskSelfTest.run();
+        failures += DefendTaskSelfTest.run();
         failures += FightSelfTest.run();
 
         if (failures > 0) {

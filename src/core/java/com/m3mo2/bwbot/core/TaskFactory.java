@@ -1,6 +1,7 @@
 package com.m3mo2.bwbot.core;
 
 import com.m3mo2.bwbot.core.tasks.BuyTask;
+import com.m3mo2.bwbot.core.tasks.DefendTask;
 import com.m3mo2.bwbot.core.tasks.FightTask;
 import com.m3mo2.bwbot.core.tasks.GatherTask;
 import com.m3mo2.bwbot.core.tasks.IdleTask;
@@ -21,6 +22,8 @@ public final class TaskFactory {
                 return new BuyTask();
             case FIGHT:
                 return new FightTask();
+            case DEFEND_BED:
+                return new DefendTask();
             default:
                 return new IdleTask(goal.name());
         }
