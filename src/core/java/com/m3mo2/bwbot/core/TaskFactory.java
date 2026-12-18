@@ -1,5 +1,6 @@
 package com.m3mo2.bwbot.core;
 
+import com.m3mo2.bwbot.core.tasks.GatherTask;
 import com.m3mo2.bwbot.core.tasks.IdleTask;
 import com.m3mo2.bwbot.core.tasks.MoveToTask;
 import com.m3mo2.bwbot.core.tasks.StopTask;
@@ -12,6 +13,8 @@ public final class TaskFactory {
                 return new StopTask();
             case FLEE:
                 return new MoveToTask(bb.map.spawn.x, bb.map.spawn.y, bb.map.spawn.z, 300);
+            case GATHER:
+                return new GatherTask(12);
             default:
                 return new IdleTask(goal.name());
         }

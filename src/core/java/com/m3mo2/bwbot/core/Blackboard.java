@@ -6,6 +6,7 @@ import com.m3mo2.bwbot.api.EntityView;
 import com.m3mo2.bwbot.api.InventoryView;
 import com.m3mo2.bwbot.api.MapProfile;
 import com.m3mo2.bwbot.api.SelfView;
+import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
 
 import java.util.ArrayList;
@@ -21,7 +22,12 @@ public final class Blackboard {
     public final SelfView self;
     public final InventoryView inventory;
     public final Actions actions;
-    public final MapProfile map;
+    public MapProfile map;
+
+    /** Landmarks found by discovery, null when not found. Never walk to a null target. */
+    public Vec bed;
+    public Vec generator;
+    public Vec shop;
 
     /** Visible enemies; the adapter sorts them nearest first. */
     public final List<EntityView> enemies = new ArrayList<EntityView>();
