@@ -31,10 +31,18 @@ public final class FightSelfTest {
     }
 
     static final class FakeWorld implements WorldView {
-        @Override public String blockId(int x, int y, int z) { return "air"; }
-        @Override public boolean isAir(int x, int y, int z) { return y >= 64; }
+        final List<int[]> airExtra = new ArrayList<int[]>();
+        void airAt(int x, int y, int z) { airExtra.add(new int[] { x, y, z }); }
+        @Override public String blockId(int x, int y, int z) { return isAir(x, y, z) ? "air" : "stone"; }
+        @Override public boolean isAir(int x, int y, int z) {
+            if (y >= 64) return true;
+            for (int[] a : airExtra) {
+                if (a[0] == x && a[1] == y && a[2] == z) return true;
+            }
+            return false;
+        }
         @Override public boolean canModify(int x, int y, int z) { return true; }
-        @Override public boolean isSolid(int x, int y, int z) { return false; }
+        @Override public boolean isSolid(int x, int y, int z) { return !isAir(x, y, z); }
     }
 
     static final class FakeSelf implements SelfView {
@@ -62,6 +70,7 @@ public final class FightSelfTest {
         boolean aimOk = true;
         int aimed;
         int stepped;
+        final List<int[]> steps = new ArrayList<int[]>();
 
         FakeActions(FakeClock clock) { this.clock = clock; }
 
@@ -72,6 +81,7 @@ public final class FightSelfTest {
         @Override public boolean hold(String item) { return true; }
         @Override public boolean stepToward(int x, int y, int z) {
             stepped++;
+            steps.add(new int[] { x, y, z });
             return true;
         }
         @Override public boolean jump() { return true; }
@@ -87,10 +97,13 @@ public final class FightSelfTest {
 
     static final class FakeEnemy implements EntityView {
         boolean alive = true;
+        double x = 4;
+        double y = 64;
+        double z = 0;
         @Override public String name() { return "enemy"; }
-        @Override public double x() { return 4; }
-        @Override public double y() { return 64; }
-        @Override public double z() { return 0; }
+        @Override public double x() { return x; }
+        @Override public double y() { return y; }
+        @Override public double z() { return z; }
         @Override public float health() { return 10f; }
         @Override public String heldItem() { return "iron_sword"; }
         @Override public boolean isAlive() { return alive; }
@@ -98,6 +111,7 @@ public final class FightSelfTest {
 
     static final class Fixture {
         final FakeClock clock = new FakeClock();
+        final FakeWorld world = new FakeWorld();
         final FakeSelf self = new FakeSelf();
         final FakeActions actions = new FakeActions(clock);
         final FakeEnemy enemy = new FakeEnemy();
@@ -108,7 +122,7 @@ public final class FightSelfTest {
             Map<String, Integer> prices = new HashMap<String, Integer>();
             MapProfile map = new MapProfile("test", new Vec(0, 64, 0), new Vec(4, 64, 4), new Vec(2, 64, 0),
                     new Vec(-6, 64, 0), "north", prices, Arrays.asList("wool", "stone_sword"));
-            bb = new Blackboard(clock, new FakeWorld(), self, new FakeInventory(), actions, map);
+            bb = new Blackboard(clock, world, self, new FakeInventory(), actions, map);
             bb.enemies.add(enemy);
             task = new FightTask(new Humanizer(new Random(42L)));
         }
@@ -174,6 +188,43 @@ public final class FightSelfTest {
         check("aimAt false suppresses attack, true allows it",
                 noneWhileAimingFailed && !noAim.actions.attackTicks.isEmpty(),
                 "attacksWhileFalse=" + noAim.actions.attackTicks.size());
+
+        Fixture unsafeSide = new Fixture();
+        unsafeSide.enemy.x = 3;
+        unsafeSide.world.airAt(3, 63, 2);
+        for (int i = 0; i < 5; i++) unsafeSide.step();
+        boolean steppedIntoAirBelow = false;
+        boolean steppedSafeSide = false;
+        for (int[] step : unsafeSide.actions.steps) {
+            if (step[0] == 3 && step[1] == 64 && step[2] == 2) steppedIntoAirBelow = true;
+            if (step[0] == 3 && step[1] == 64 && step[2] == -2) steppedSafeSide = true;
+        }
+        check("does not step on a cell with air below",
+                !unsafeSide.actions.steps.isEmpty() && !steppedIntoAirBelow && steppedSafeSide,
+                "steps=" + unsafeSide.actions.steps.size()
+                        + " intoAirBelow=" + steppedIntoAirBelow + " safeSide=" + steppedSafeSide);
+
+        Fixture chase = new Fixture();
+        chase.enemy.x = 5;
+        chase.step();
+        boolean chased = !chase.actions.steps.isEmpty()
+                && chase.actions.steps.get(0)[0] == 5
+                && chase.actions.steps.get(0)[1] == 64
+                && chase.actions.steps.get(0)[2] == 0;
+        check("chases when enemy is 5 blocks away", chased,
+                "steps=" + chase.actions.steps.size()
+                        + (chase.actions.steps.isEmpty() ? ""
+                        : " first=" + chase.actions.steps.get(0)[0] + ","
+                          + chase.actions.steps.get(0)[1] + "," + chase.actions.steps.get(0)[2]));
+
+        Fixture blocked = new Fixture();
+        blocked.enemy.x = 3;
+        blocked.world.airAt(3, 63, 2);
+        blocked.world.airAt(3, 63, -2);
+        for (int i = 0; i < 10; i++) blocked.step();
+        check("stops moving when both sides are unsafe",
+                blocked.actions.stepped == 0 && blocked.actions.aimed > 0,
+                "stepped=" + blocked.actions.stepped + " aimed=" + blocked.actions.aimed);
 
         return failures;
     }
