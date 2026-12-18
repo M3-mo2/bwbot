@@ -405,8 +405,7 @@ public final class McActions implements Actions {
             // A click resolves to: ray down the current look vector -> attackEntity + swing. Do that directly so
             // the hit does not depend on the frame-old mouse-over and the key polling order.
             Entity target = entityUnderCrosshair(player, 3.6D);
-            if (target == null && mc.objectMouseOver != null
-                    && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY) {
+            if (target == null && mc.objectMouseOver != null && mc.objectMouseOver.entityHit != null) {
                 target = mc.objectMouseOver.entityHit;
             }
             if (target != null) {
