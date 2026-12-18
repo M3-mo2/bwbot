@@ -70,13 +70,23 @@ public final class DefendTask implements Task {
             boolean filled = !bb.world.isAir(c[0], c[1], c[2])
                     || (id != null && !"air".equalsIgnoreCase(id));
             boolean stoodOn = botX == c[0] && botY == c[1] && botZ == c[2];
-            if (filled || !bb.world.canModify(c[0], c[1], c[2]) || stoodOn) {
+            if (filled || !bb.world.canModify(c[0], c[1], c[2])) {
                 cells.remove(c);
                 target = null;
                 continue;
             }
+            // A block cannot be placed inside the player: if this cell overlaps our own body, step to a cell
+            // that is NOT part of the ring instead of failing the placement (and never try the click).
+            if (stoodOn || occupiesBody(bb, c)) {
+                if (cells.size() == 1 && (stoodOn || occupiesBody(bb, c))) {
+                    // standing on the very last cell: step off the bed area, then place it
+                }
+                Vec away = standFor(bb, c, cells);
+                if (away != null) bb.actions.stepToward(away.x, away.y, away.z);
+                return TaskState.RUNNING;
+            }
 
-            Vec stand = Walk.near(bb.world, c[0], c[1], c[2], 2);
+            Vec stand = standFor(bb, c, cells);
             if (stand == null) {
                 cells.remove(c);
                 target = null;
@@ -88,9 +98,7 @@ public final class DefendTask implements Task {
                     + (c[1] + 0.5 - bb.self.y() - 1.0) * (c[1] + 0.5 - bb.self.y() - 1.0)
                     + (c[2] + 0.5 - bb.self.z()) * (c[2] + 0.5 - bb.self.z()));
             if (reach > 4.0) {
-                if (!bb.world.isAir(stand.x, stand.y - 1, stand.z)) {
-                    bb.actions.stepToward(stand.x, stand.y, stand.z);
-                }
+                bb.actions.stepToward(stand.x, stand.y, stand.z);
                 return TaskState.RUNNING;
             }
             if (!bb.actions.hold("wool")) {
@@ -117,6 +125,55 @@ public final class DefendTask implements Task {
             }
             return TaskState.RUNNING;
         }
+    }
+
+
+    /** True when a block placed at c would intersect the player's own bounding box (feet to head). */
+    static boolean occupiesBody(Blackboard bb, int[] c) {
+        double px = bb.self.x(), py = bb.self.y(), pz = bb.self.z();
+        double minX = c[0], maxX = c[0] + 1.0, minZ = c[2], maxZ = c[2] + 1.0;
+        double minY = c[1], maxY = c[1] + 1.0;
+        double half = 0.35;
+        boolean overlapX = px + half > minX && px - half < maxX;
+        boolean overlapZ = pz + half > minZ && pz - half < maxZ;
+        boolean overlapY = py + 1.8 > minY && py < maxY;
+        return overlapX && overlapZ && overlapY;
+    }
+
+    /**
+     * A clean spot to stand in order to place cell c: standable, NOT part of the ring (so the bot never walls
+     * itself in), not overlapping c, nearest to the bot and within reach (<= 4 blocks) of c.
+     */
+    private static Vec standFor(Blackboard bb, int[] c, java.util.List<int[]> ringCells) {
+        java.util.Set<String> blocked = new java.util.HashSet<String>();
+        for (int i = 0; i < ringCells.size(); i++) {
+            int[] r = ringCells.get(i);
+            blocked.add(r[0] + "," + r[1] + "," + r[2]);
+        }
+        blocked.add(c[0] + "," + c[1] + "," + c[2]);
+        Vec best = null;
+        double bestD = Double.MAX_VALUE;
+        for (int r = 1; r <= 3; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    for (int dy = 0; dy >= -1; dy--) {
+                        int x = c[0] + dx, y = c[1] + dy, z = c[2] + dz;
+                        if (blocked.contains(x + "," + y + "," + z)) continue;
+                        if (!Walk.standable(bb.world, x, y, z)) continue;
+                        double dc = Math.sqrt((x - c[0]) * (double) (x - c[0]) + (z - c[2]) * (double) (z - c[2]));
+                        if (dc > 4.0) continue;
+                        double db = Math.pow(x + 0.5 - bb.self.x(), 2) + Math.pow(y - bb.self.y(), 2)
+                                + Math.pow(z + 0.5 - bb.self.z(), 2);
+                        if (db < bestD) {
+                            bestD = db;
+                            best = new Vec(x, y, z);
+                        }
+                    }
+                }
+            }
+        }
+        return best;
     }
 
     /** Finds the second half of a 1.8 bed by checking the four horizontal neighbours for a "bed" block id. */

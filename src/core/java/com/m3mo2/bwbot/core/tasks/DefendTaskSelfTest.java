@@ -67,6 +67,7 @@ public final class DefendTaskSelfTest {
         final List<String> holds = new ArrayList<String>();
         final List<String> steps = new ArrayList<String>();
         boolean holdOk = true;
+        FakeSelf moveSelf;
         int aimDelayTicks;
         String refuseCell;
         @Override public boolean aimAt(double x, double y, double z) { return true; }
@@ -75,7 +76,11 @@ public final class DefendTaskSelfTest {
             return true;
         }
         @Override public boolean hold(String item) { holds.add(item); return holdOk; }
-        @Override public boolean stepToward(int x, int y, int z) { steps.add(x + "," + y + "," + z); return true; }
+        @Override public boolean stepToward(int x, int y, int z) {
+            steps.add(x + "," + y + "," + z);
+            if (moveSelf != null) { moveSelf.x = x + 0.5; moveSelf.y = y; moveSelf.z = z + 0.5; }
+            return true;
+        }
         @Override public boolean jump() { return true; }
         @Override public boolean placeBlock(int x, int y, int z) {
             String key = x + "," + y + "," + z;
@@ -102,6 +107,7 @@ public final class DefendTaskSelfTest {
         Map<String, Integer> prices = new HashMap<String, Integer>();
         MapProfile map = new MapProfile("test", new Vec(0, 64, 0), new Vec(4, 64, 4), new Vec(2, 64, 0),
                 new Vec(-6, 64, 0), rushSide, prices, Arrays.asList("wool", "stone_sword"));
+        actions.moveSelf = self;
         return new Blackboard(new FakeClock(), world, self, new FakeInventory(), actions, map);
     }
 
@@ -148,10 +154,11 @@ public final class DefendTaskSelfTest {
         FakeActions actionsD = new FakeActions();
         DefendTask taskD = new DefendTask();
         TaskState stateD = runToEnd(taskD, board(new FakeWorld(), selfD, actionsD, "north"));
-        check("bot feet on ring cell skips that cell",
-                stateD == TaskState.DONE && actionsD.placed.size() == 7
-                        && !actionsD.placed.contains("4,64,3"),
-                "state=" + stateD + " placed=" + actionsD.placed);
+        check("bot feet on a ring cell steps off the ring, then places all 8 (never walls itself in)",
+                stateD == TaskState.DONE && actionsD.placed.size() == 8
+                        && !actionsD.steps.isEmpty() && !"4,64,3".equals(actionsD.steps.get(0)),
+                "state=" + stateD + " placed=" + actionsD.placed.size() + " firstStep="
+                        + (actionsD.steps.isEmpty() ? "-" : actionsD.steps.get(0)));
 
         FakeActions actionsAim = new FakeActions();
         actionsAim.aimDelayTicks = 5;
@@ -208,9 +215,14 @@ public final class DefendTaskSelfTest {
         FakeActions actionsH = new FakeActions();
         DefendTask taskH = new DefendTask();
         TaskState stateH = taskH.tick(board(new FakeWorld(), selfH, actionsH, "north"));
-        check("far cell requests stepToward a standable cell instead of placing",
-                stateH == TaskState.RUNNING && actionsH.placed.isEmpty()
-                        && actionsH.steps.contains("5,64,3"),
+        String firstStepH = actionsH.steps.isEmpty() ? "" : actionsH.steps.get(0);
+        boolean stepIsRingCell = false;
+        for (int[] r : DefendTask.ring(new Vec(4, 64, 4), "north")) {
+            if (firstStepH.equals(r[0] + "," + r[1] + "," + r[2])) stepIsRingCell = true;
+        }
+        check("far cell walks to a standable cell OUTSIDE the ring instead of placing",
+                stateH == TaskState.RUNNING && actionsH.placed.isEmpty() && !actionsH.steps.isEmpty()
+                        && !stepIsRingCell,
                 "state=" + stateH + " steps=" + actionsH.steps + " placed=" + actionsH.placed);
 
         WorldView noFloor = new WorldView() {

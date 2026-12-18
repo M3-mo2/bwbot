@@ -327,6 +327,9 @@ public final class McActions implements Actions {
             if (mcWorld == null) return false;
             BlockPos pos = new BlockPos(x, y, z);
             if (!mcWorld.isBlockModifiable(mc.thePlayer, pos)) return false;
+            // Never try to place a block inside our own body: the server refuses it and the aim/click churn
+            // looks like a bot fighting the camera.
+            if (overlapsPlayer(mc.thePlayer, x, y, z)) return false;
             if (heldItem != null && !hold(heldItem)) return false;
             if (!aimAt(x + 0.5D, y + 0.5D, z + 0.5D)) return false;
             setKey(mc.gameSettings.keyBindUseItem, true);
@@ -336,6 +339,16 @@ public final class McActions implements Actions {
             logError("placeBlock", t);
             return false;
         }
+    }
+
+
+    /** True when a block at (x,y,z) would intersect the player's bounding box (feet to head). */
+    private static boolean overlapsPlayer(EntityPlayerSP p, int x, int y, int z) {
+        if (p == null) return false;
+        double half = 0.35D;
+        return p.posX + half > x && p.posX - half < x + 1
+                && p.posZ + half > z && p.posZ - half < z + 1
+                && p.posY + 1.8D > y && p.posY < y + 1;
     }
 
     @Override
