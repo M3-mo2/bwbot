@@ -152,6 +152,7 @@ public final class SelfTest {
         failures += NavSelfTest.run();
         failures += DiscoverySelfTest.run();
         failures += GatherTaskSelfTest.run();
+        failures += FightSelfTest.run();
 
         if (failures > 0) {
             System.out.println("FAILED " + failures + " check(s)");
