@@ -17,6 +17,7 @@ import com.m3mo2.bwbot.core.TaskFactory;
 import com.m3mo2.bwbot.core.tasks.BuyTaskSelfTest;
 import com.m3mo2.bwbot.core.tasks.DefendTaskSelfTest;
 import com.m3mo2.bwbot.core.tasks.GatherTaskSelfTest;
+import com.m3mo2.bwbot.core.tasks.MissionTaskSelfTest;
 import com.m3mo2.bwbot.discovery.DiscoverySelfTest;
 import com.m3mo2.bwbot.nav.NavSelfTest;
 
@@ -163,6 +164,7 @@ public final class SelfTest {
         failures += DefendTaskSelfTest.run();
         failures += FightSelfTest.run();
         failures += WorldModelSelfTest.run();
+        failures += MissionTaskSelfTest.run();
 
         if (failures > 0) {
             System.out.println("FAILED " + failures + " check(s)");

@@ -1,5 +1,6 @@
 package com.m3mo2.bwbot.mc;
 
+import com.m3mo2.bwbot.core.Mission;
 import net.minecraft.command.ICommand;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.util.BlockPos;
@@ -13,6 +14,8 @@ import java.util.logging.Logger;
 
 public final class BwCommand implements ICommand {
     private static final Logger LOG = Logger.getLogger("bwbot");
+    private static final String MISSION_USAGE =
+            "usage: /bw mission auto|gather|defend|rush|get-emerald|bridge-to-mid";
 
     private final McAdapter adapter;
 
@@ -27,7 +30,7 @@ public final class BwCommand implements ICommand {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/bw <on|off|status|reload>";
+        return "/bw <on|off|status|reload|mission>";
     }
 
     @Override
@@ -50,6 +53,18 @@ public final class BwCommand implements ICommand {
             } else if ("reload".equals(sub)) {
                 adapter.reloadConfig();
                 reply(sender, "[bwbot] config reloaded");
+            } else if ("mission".equals(sub)) {
+                if (args == null || args.length < 2) {
+                    reply(sender, MISSION_USAGE);
+                    return;
+                }
+                Mission mission = Mission.parse(args[1]);
+                if (mission == null) {
+                    reply(sender, MISSION_USAGE);
+                    return;
+                }
+                adapter.setMission(mission);
+                reply(sender, "[bwbot] mission=" + mission.name());
             } else {
                 reply(sender, getCommandUsage(sender));
             }

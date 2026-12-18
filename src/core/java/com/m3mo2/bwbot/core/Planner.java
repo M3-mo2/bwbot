@@ -37,6 +37,9 @@ public final class Planner {
             return canFight ? Goal.FIGHT : Goal.DEFEND_BED;
         }
 
+        Goal missionGoal = missionGoal(bb);
+        if (missionGoal != null) return missionGoal;
+
         if (nearest != null && enemyDistance <= FIGHT_RADIUS && canFight) return Goal.FIGHT;
 
         boolean shopKnown = bb.shop != null || (bb.map != null && bb.map.shopKeeper != null);
@@ -54,6 +57,24 @@ public final class Planner {
         if (generatorKnown && !suppressed(bb, Goal.GATHER)) return Goal.GATHER;
 
         return Goal.IDLE_AT_BASE;
+    }
+
+    private static Goal missionGoal(Blackboard bb) {
+        if (bb.mission == null) return null;
+        switch (bb.mission) {
+            case GATHER:
+                return Goal.GATHER;
+            case DEFEND:
+                return Goal.DEFEND_BED;
+            case RUSH:
+                return Goal.RUSH_BED;
+            case GET_EMERALD:
+                return Goal.COLLECT_EMERALD;
+            case BRIDGE_TO_MID:
+                return Goal.MISSION;
+            default:
+                return null;
+        }
     }
 
     private static boolean suppressed(Blackboard bb, Goal g) {

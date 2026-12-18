@@ -27,19 +27,26 @@ public final class WorldModel {
     public final Island mid;
     public final List<Island> others;
     public final List<GemSite> gemSites;
+    public final List<Vec> enemyBeds;
 
-    private WorldModel(List<Island> islands, Island base, Island mid, List<Island> others, List<GemSite> gemSites) {
+    private final WorldView world;
+
+    private WorldModel(WorldView world, List<Island> islands, Island base, Island mid, List<Island> others,
+                       List<GemSite> gemSites, List<Vec> enemyBeds) {
+        this.world = world;
         this.islands = islands;
         this.base = base;
         this.mid = mid;
         this.others = others;
         this.gemSites = gemSites;
+        this.enemyBeds = enemyBeds;
     }
 
     public static WorldModel scan(WorldView world, Vec spawn, List<EntityView> entities, int radius) {
         if (world == null || spawn == null) {
-            return new WorldModel(Collections.<Island>emptyList(), null, null,
-                    Collections.<Island>emptyList(), Collections.<GemSite>emptyList());
+            return new WorldModel(world, Collections.<Island>emptyList(), null, null,
+                    Collections.<Island>emptyList(), Collections.<GemSite>emptyList(),
+                    Collections.<Vec>emptyList());
         }
         if (entities == null) entities = Collections.emptyList();
         int r = Math.max(1, radius);
@@ -75,8 +82,10 @@ public final class WorldModel {
             }
         }
         List<GemSite> gems = findGemSites(world, spawn, entities, r, islands);
-        return new WorldModel(Collections.unmodifiableList(islands), base, mid,
-                Collections.unmodifiableList(others), Collections.unmodifiableList(gems));
+        List<Vec> beds = findEnemyBeds(world, spawn, r, base);
+        return new WorldModel(world, Collections.unmodifiableList(islands), base, mid,
+                Collections.unmodifiableList(others), Collections.unmodifiableList(gems),
+                Collections.unmodifiableList(beds));
     }
 
     /** Centroid of mid, or null. */
@@ -85,6 +94,10 @@ public final class WorldModel {
     }
 
     /** OK if the bed block is still there, GONE if the position is air or a different block, UNKNOWN if no bed. */
+    public BedStatus bedStatus(Vec bed) {
+        return bedStatus(world, bed);
+    }
+
     public static BedStatus bedStatus(WorldView world, Vec bed) {
         if (bed == null) return BedStatus.UNKNOWN;
         if (world == null) return BedStatus.UNKNOWN;
@@ -206,6 +219,42 @@ public final class WorldModel {
             out.add(site);
         }
         return out;
+    }
+
+    // ---------------------------------------------------------------- enemy beds
+
+    private static List<Vec> findEnemyBeds(WorldView world, Vec spawn, int radius, Island base) {
+        List<Vec> out = new ArrayList<Vec>();
+        int sx = spawn.x, sy = spawn.y, sz = spawn.z;
+        int minY = sy - 6, maxY = sy + 8;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if (dx * dx + dz * dz > radius * radius) continue;
+                for (int y = minY; y <= maxY; y++) {
+                    int x = sx + dx, z = sz + dz;
+                    String id = world.blockId(x, y, z);
+                    if (id == null) continue;
+                    String lower = id.toLowerCase(Locale.ROOT);
+                    if (!lower.contains("bed") || lower.contains("bedrock")) continue;
+                    Vec bed = new Vec(x, y, z);
+                    if (base == null) {
+                        if (dist2(bed, spawn) > 9.0) out.add(bed);
+                    } else if (!nearIsland(base, bed)) {
+                        out.add(bed);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean nearIsland(Island island, Vec bed) {
+        for (Vec c : island.cells) {
+            if (Math.abs(c.y - bed.y) <= 1 && Math.abs(c.x - bed.x) <= 2 && Math.abs(c.z - bed.z) <= 2) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- helpers

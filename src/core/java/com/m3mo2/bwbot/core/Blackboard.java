@@ -8,6 +8,8 @@ import com.m3mo2.bwbot.api.MapProfile;
 import com.m3mo2.bwbot.api.SelfView;
 import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
+import com.m3mo2.bwbot.core.model.BedStatus;
+import com.m3mo2.bwbot.core.model.WorldModel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +38,11 @@ public final class Blackboard {
     public boolean generatorHasLoot;
     public boolean bedExposed;
     public int bedLayersBuilt;
+    public WorldModel model;
+    public BedStatus bedStatus = BedStatus.UNKNOWN;
+    public List<Vec> enemyBeds = new ArrayList<Vec>();
+    public Mission mission = Mission.AUTO;
+    public Vec missionTarget;
 
     // ---- profile knobs (docs/SPEC.md) ----------------------------------------------------------------------
     public int keepIron = 12;
