@@ -41,14 +41,23 @@ public final class Planner {
 
         boolean shopKnown = bb.shop != null || (bb.map != null && bb.map.shopKeeper != null);
         boolean enemyTooCloseToShop = enemyDistance <= NO_BUY_RADIUS;
-        if (shopKnown && !enemyTooCloseToShop && canAffordAnything(bb)) return Goal.BUY;
+        if (shopKnown && !enemyTooCloseToShop && canAffordAnything(bb) && !suppressed(bb, Goal.BUY)) {
+            return Goal.BUY;
+        }
 
-        if (bb.bedLayersBuilt < bb.plannedBedLayers && bb.inventory.has("wool", 16)) return Goal.BUILD_DEFENCE;
+        if (!suppressed(bb, Goal.BUILD_DEFENCE)
+                && bb.bedLayersBuilt < bb.plannedBedLayers && bb.inventory.has("wool", 16)) {
+            return Goal.BUILD_DEFENCE;
+        }
 
         boolean generatorKnown = bb.generator != null || (bb.map != null && bb.map.teamGenerator != null);
-        if (generatorKnown) return Goal.GATHER;
+        if (generatorKnown && !suppressed(bb, Goal.GATHER)) return Goal.GATHER;
 
         return Goal.IDLE_AT_BASE;
+    }
+
+    private static boolean suppressed(Blackboard bb, Goal g) {
+        return bb.suppressedGoal == g && bb.clock.tick() < bb.suppressedUntil;
     }
 
     public boolean canAffordAnything(Blackboard bb) {

@@ -15,7 +15,8 @@ public final class BotLoop {
     private int failures;
     private long lastDecisionTick;
     private static final int DECISION_PERIOD = 4;
-    private static final int MAX_FAILURES = 2;
+    private static final int MAX_FAILURES = 3;
+    private static final int SUPPRESS_TICKS = 200;
 
     public BotLoop(Blackboard bb, Planner planner, TaskFactory factory, Log log) {
         this.bb = bb;
@@ -59,9 +60,13 @@ public final class BotLoop {
             current.onExit(bb);
             current = null;
             if (failures >= MAX_FAILURES) {
-                log.line("giving up: stop and release input");
-                bb.enabled = false;
-                bb.actions.releaseAll();
+                // Never switch the bot off because one goal keeps failing: skip it for a while and let the
+                // planner fall through to the next goal (e.g. buy refused -> go back to gathering).
+                failures = 0;
+                bb.suppressedGoal = bb.activeGoal;
+                bb.suppressedUntil = now + SUPPRESS_TICKS;
+                current = null;
+                log.line("suppressing " + bb.activeGoal + " for " + SUPPRESS_TICKS + " ticks");
             }
         }
     }

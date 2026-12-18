@@ -41,6 +41,9 @@ public final class Blackboard {
     public int keepIron = 12;
     public int plannedBedLayers = 2;
     public boolean enabled = true;
+    /** A goal that kept failing is skipped until {@link #suppressedUntil} so the bot falls through to the next one. */
+    public Goal suppressedGoal;
+    public long suppressedUntil;
 
     // ---- bookkeeping --------------------------------------------------------------------------------------
     public Goal activeGoal = Goal.IDLE_AT_BASE;

@@ -144,6 +144,11 @@ public final class SelfTest {
         gather.generatorHasLoot = true;
         expect("iron on the generator -> gather", gather, Goal.GATHER);
 
+        FakeInventory richTwo = new FakeInventory(); richTwo.set("iron_ingot", 4);
+        Blackboard sup = board(new FakeSelf(), richTwo, new FakeActions());
+        sup.suppressedGoal = Goal.BUY; sup.suppressedUntil = 1000L;
+        expect("buy suppressed after failures -> falls through to gather", sup, Goal.GATHER);
+
         FakeActions offActions = new FakeActions();
         Blackboard off = board(new FakeSelf(), new FakeInventory(), offActions);
         off.enabled = false;
