@@ -1,6 +1,5 @@
 package com.m3mo2.bwbot.mc;
 
-import com.m3mo2.bwbot.api.Actions;
 import com.m3mo2.bwbot.api.Clock;
 import com.m3mo2.bwbot.api.EntityView;
 import com.m3mo2.bwbot.api.MapProfile;
@@ -37,7 +36,7 @@ public final class McAdapter {
     private final McSelfView selfView = new McSelfView(mc);
     private final McWorldView worldView = new McWorldView(mc);
     private final McInventoryView inventoryView = new McInventoryView(mc);
-    private final Actions actions = new NoopActions();
+    private final McActions actions = new McActions(mc, worldView);
     private final Log log = new Log() {
         @Override
         public void line(String text) {
@@ -100,6 +99,7 @@ public final class McAdapter {
             if (event.phase != TickEvent.Phase.END) return;
             clientTicks++;
             handleToggle();
+            actions.tickActions();
             if (mc.thePlayer == null || mc.theWorld == null) return;
             ensureBlackboard();
             if (bb == null || loop == null) return;
@@ -167,52 +167,6 @@ public final class McAdapter {
         try {
             LOG.log(Level.SEVERE, "[bwbot] " + what, t);
         } catch (Throwable ignored) {
-        }
-    }
-
-    private static final class NoopActions implements Actions {
-        @Override
-        public boolean aimAt(double x, double y, double z) {
-            return false;
-        }
-
-        @Override
-        public boolean hold(String item) {
-            return false;
-        }
-
-        @Override
-        public boolean stepToward(int x, int y, int z) {
-            return false;
-        }
-
-        @Override
-        public boolean jump() {
-            return false;
-        }
-
-        @Override
-        public boolean placeBlock(int x, int y, int z) {
-            return false;
-        }
-
-        @Override
-        public boolean breakBlock(int x, int y, int z) {
-            return false;
-        }
-
-        @Override
-        public boolean attack() {
-            return false;
-        }
-
-        @Override
-        public boolean buy(String item) {
-            return false;
-        }
-
-        @Override
-        public void releaseAll() {
         }
     }
 }
