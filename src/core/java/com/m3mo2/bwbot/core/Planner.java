@@ -63,9 +63,25 @@ public final class Planner {
     public boolean canAffordAnything(Blackboard bb) {
         for (String item : bb.map.purchaseOrder) {
             Integer price = bb.map.prices.get(item);
-            if (price != null && bb.iron() >= price) return true;
+            if (price != null && bb.iron() >= price && bb.inventory.count(item) < targetCount(item)) return true;
         }
         return false;
+    }
+
+    private static int targetCount(String item) {
+        return isBlockItem(item) ? 16 : 1;
+    }
+
+    private static boolean isBlockItem(String item) {
+        if (item == null) return false;
+        if (item.endsWith("_sword") || item.endsWith("_pickaxe") || item.endsWith("_axe")
+                || item.endsWith("_shovel") || item.endsWith("_hoe") || item.endsWith("_helmet")
+                || item.endsWith("_chestplate") || item.endsWith("_leggings") || item.endsWith("_boots")) {
+            return false;
+        }
+        return !(item.equals("bow") || item.equals("arrow") || item.equals("shears")
+                || item.equals("golden_apple") || item.equals("ender_pearl")
+                || item.equals("fireball") || item.equals("tnt"));
     }
 
     public static EntityView nearestEnemy(Blackboard bb) {
