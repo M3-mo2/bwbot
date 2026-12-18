@@ -6,6 +6,7 @@ public enum Goal {
     FLEE,
     DEFEND_BED,
     GATHER,
+    SEARCH,
     BUY,
     BUILD_DEFENCE,
     FIGHT,

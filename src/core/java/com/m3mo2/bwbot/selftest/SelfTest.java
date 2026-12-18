@@ -166,6 +166,21 @@ public final class SelfTest {
         sup.suppressedGoal = Goal.BUY; sup.suppressedUntil = 1000L;
         expect("buy suppressed after failures -> falls through to gather", sup, Goal.GATHER);
 
+        Map<String, Integer> noGenPrices = new HashMap<String, Integer>();
+        noGenPrices.put("wool", 4);
+        MapProfile noGenMap = new MapProfile("nog", new Vec(0, 64, 0), new Vec(4, 64, 4), null,
+                new Vec(-6, 64, 0), "north", noGenPrices, Arrays.asList("wool"));
+        Blackboard noGen = new Blackboard(new FakeClock(), new FakeWorld(), new FakeSelf(),
+                new FakeInventory(), new FakeActions(), noGenMap);
+        expect("generator unknown -> search instead of standing idle", noGen, Goal.SEARCH);
+
+        FakeInventory fullPocket = new FakeInventory(); fullPocket.set("iron_ingot", 12);
+        Blackboard noShop = new Blackboard(new FakeClock(), new FakeWorld(), new FakeSelf(), fullPocket,
+                new FakeActions(), noGenMap);
+        noShop.map = new MapProfile("nog", new Vec(0, 64, 0), new Vec(4, 64, 4), new Vec(2, 64, 0), null,
+                "north", noGenPrices, Arrays.asList("wool"));
+        expect("12 iron and no shop -> search for the shop", noShop, Goal.SEARCH);
+
         FakeActions offActions = new FakeActions();
         Blackboard off = board(new FakeSelf(), new FakeInventory(), offActions);
         off.enabled = false;
@@ -248,6 +263,7 @@ public final class SelfTest {
         failures += DefendTaskSelfTest.run();
         failures += FightSelfTest.run();
         failures += WorldModelSelfTest.run();
+        failures += ItemDiscoverySelfTest.run();
         failures += MissionTaskSelfTest.run();
 
         if (failures > 0) {

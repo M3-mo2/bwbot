@@ -67,8 +67,13 @@ public final class DefendTaskSelfTest {
         final List<String> holds = new ArrayList<String>();
         final List<String> steps = new ArrayList<String>();
         boolean holdOk = true;
+        int aimDelayTicks;
         String refuseCell;
         @Override public boolean aimAt(double x, double y, double z) { return true; }
+        @Override public boolean aimedAt(double x, double y, double z) {
+            if (aimDelayTicks > 0) { aimDelayTicks--; return false; }
+            return true;
+        }
         @Override public boolean hold(String item) { holds.add(item); return holdOk; }
         @Override public boolean stepToward(int x, int y, int z) { steps.add(x + "," + y + "," + z); return true; }
         @Override public boolean jump() { return true; }
@@ -148,6 +153,23 @@ public final class DefendTaskSelfTest {
                         && !actionsD.placed.contains("4,64,3"),
                 "state=" + stateD + " placed=" + actionsD.placed);
 
+        FakeActions actionsAim = new FakeActions();
+        actionsAim.aimDelayTicks = 5;
+        DefendTask taskAim = new DefendTask();
+        Blackboard boardAim = board(new FakeWorld(), new FakeSelf(), actionsAim, "north");
+        TaskState early = TaskState.RUNNING;
+        boolean failedWhileTurning = false;
+        for (int i = 0; i < 5; i++) {
+            early = taskAim.tick(boardAim);
+            if (early == TaskState.FAILED) failedWhileTurning = true;
+        }
+        TaskState stateAim = runToEnd(taskAim, boardAim);
+        check("turning the camera is not a failed placement (5 ticks of aiming -> still places all 8)",
+                !failedWhileTurning && early == TaskState.RUNNING && actionsAim.aimDelayTicks == 0
+                        && stateAim == TaskState.DONE && actionsAim.placed.size() == 8,
+                "early=" + early + " failedWhileTurning=" + failedWhileTurning + " state=" + stateAim
+                        + " placed=" + actionsAim.placed.size());
+
         FakeActions actionsE = new FakeActions();
         actionsE.refuseCell = "4,64,3";
         DefendTask taskE = new DefendTask();
@@ -173,13 +195,13 @@ public final class DefendTaskSelfTest {
 
         FakeWorld worldG = new FakeWorld();
         worldG.ids.put("4,64,3", "wool");
-        FakeActions actionsG = new FakeActions();
-        DefendTask taskG = new DefendTask();
-        TaskState stateG = runToEnd(taskG, board(worldG, new FakeSelf(), actionsG, "north"));
+        FakeActions actionsZ = new FakeActions();
+        DefendTask taskZ = new DefendTask();
+        TaskState stateZ = runToEnd(taskZ, board(worldG, new FakeSelf(), actionsZ, "north"));
         check("non-air block id is treated as filled and skipped",
-                stateG == TaskState.DONE && actionsG.placed.size() == 7
-                        && !actionsG.placed.contains("4,64,3"),
-                "state=" + stateG + " placed=" + actionsG.placed);
+                stateZ == TaskState.DONE && actionsZ.placed.size() == 7
+                        && !actionsZ.placed.contains("4,64,3"),
+                "state=" + stateZ + " placed=" + actionsZ.placed);
 
         FakeSelf selfH = new FakeSelf();
         selfH.x = 20.5; selfH.y = 64; selfH.z = 2.5;

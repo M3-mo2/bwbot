@@ -53,6 +53,7 @@ public final class McAdapter {
     private final McInventoryView inventoryView = new McInventoryView(mc);
     private final McActions actions = new McActions(mc, worldView);
     private final MapDiscovery discovery = new MapDiscovery();
+    private final List<EntityView> itemViews = new ArrayList<EntityView>();
     private final Log log = new Log() {
         @Override
         public void line(String text) {
@@ -304,7 +305,8 @@ public final class McAdapter {
         Vec spawn = enabledSpawn != null ? enabledSpawn : currentBlockPos();
         if (spawn == null) return;
 
-        DiscoveredMap found = discovery.discover(worldView, selfView, bb.enemies, DISCOVERY_RADIUS);
+        List<EntityView> world = allEntities();
+        DiscoveredMap found = discovery.discover(worldView, selfView, world, DISCOVERY_RADIUS);
         bb.bed = found.bed;
         bb.generator = found.generator;
         bb.shop = found.shopKeeper;
@@ -313,7 +315,7 @@ public final class McAdapter {
         bb.map = discovered;
         actions.setPrices(discovered.prices);
         // One scan per discovery run feeds the arbiter: islands/mid/gem sites, enemy beds, bed status.
-        WorldModel model = WorldModel.scan(worldView, spawn, bb.enemies, DISCOVERY_RADIUS);
+        WorldModel model = WorldModel.scan(worldView, spawn, world, DISCOVERY_RADIUS);
         bb.model = model;
         bb.bedStatus = WorldModel.bedStatus(worldView, found.bed);
         bb.enemyBeds.clear();
@@ -428,6 +430,15 @@ public final class McAdapter {
         bb.enemies.clear();
         List<EntityView> visible = McEntities.visiblePlayers(mc.theWorld, mc.thePlayer);
         bb.enemies.addAll(visible);
+        itemViews.clear();
+        itemViews.addAll(McEntities.visibleItems(mc.theWorld, mc.thePlayer, 48.0D));
+    }
+
+    /** Players + dropped items: discovery and the world model read both (generator loot, emerald drops). */
+    private List<EntityView> allEntities() {
+        List<EntityView> all = new ArrayList<EntityView>(bb.enemies);
+        all.addAll(itemViews);
+        return all;
     }
 
     private void logThrottled(String what, Throwable t) {

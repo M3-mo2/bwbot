@@ -23,7 +23,7 @@ import java.util.Set;
  */
 public final class DefendTask implements Task {
     private static final int MAX_PLACE_ATTEMPTS = 3;
-    private static final int TIMEOUT_TICKS = 200;
+    private static final int TIMEOUT_TICKS = 600;
 
     private List<int[]> cells;
     private int[] target;
@@ -96,6 +96,12 @@ public final class DefendTask implements Task {
             if (!bb.actions.hold("wool")) {
                 failure = "no wool";
                 return TaskState.FAILED;
+            }
+            // Turning the camera is not a refused placement: keep aiming at the SAME cell until the crosshair
+            // is on it, otherwise 3 ticks of turning looked like 3 failures and the camera jumped cell to cell.
+            if (!bb.actions.aimedAt(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5)) {
+                bb.actions.aimAt(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5);   // keep turning, same cell
+                return TaskState.RUNNING;
             }
             if (bb.actions.placeBlock(c[0], c[1], c[2])) {
                 cells.remove(c);

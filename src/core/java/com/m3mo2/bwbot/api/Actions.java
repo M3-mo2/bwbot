@@ -8,6 +8,12 @@ public interface Actions {
     /** Turn toward a point, at most the humaniser's max degrees per tick. Returns true when within the dead zone. */
     boolean aimAt(double x, double y, double z);
 
+    /**
+     * True when the crosshair is already within the aim dead zone of the point, so a use/attack click would land.
+     * Used to tell "still turning the camera" (do not count a failure) from "refused".
+     */
+    default boolean aimedAt(double x, double y, double z) { return true; }
+
     /** Select a hotbar slot holding {@code item}; false when the item is not in the hotbar. */
     boolean hold(String item);
 

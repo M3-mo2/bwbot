@@ -118,26 +118,38 @@ public final class MapDiscovery {
             return;
         }
 
-        // Fallback: the nearest floating item entity above spawn is the next best generator signal.
-        double bestDistance = Double.MAX_VALUE;
-        EntityView best = null;
+        // Fallback: dropped items on the generator floor are the most reliable signal. Cluster them (3 blocks)
+        // and take the biggest cluster; ties go to the nearest. Items float at feet height, so never filter by
+        // "above the eyes" (that dropped every real generator).
+        List<EntityView> floating = new ArrayList<EntityView>();
         for (EntityView e : entities) {
             if (e == null || !e.isAlive()) continue;
             String name = e.name();
             if (name == null) continue;
-            String lower = name.toLowerCase(Locale.ROOT);
-            if (!containsAny(lower, FLOATING_ITEM_WORDS)) continue;
-            if (e.y() <= self.y() + 0.5) continue;
-            double d = distance(e, self);
-            if (d <= radius && d < bestDistance) {
-                bestDistance = d;
-                best = e;
+            if (!containsAny(name.toLowerCase(Locale.ROOT), FLOATING_ITEM_WORDS)) continue;
+            if (e.y() < self.y() - 2.0) continue;
+            if (distance(e, self) <= radius) floating.add(e);
+        }
+        Vec dropSite = null;
+        int bestCount = 0;
+        double bestDropDist = Double.MAX_VALUE;
+        for (EntityView anchor : floating) {
+            int count = 0;
+            double sx = 0, sy = 0, sz = 0;
+            for (EntityView e : floating) {
+                double dx = e.x() - anchor.x(), dy = e.y() - anchor.y(), dz = e.z() - anchor.z();
+                if (dx * dx + dy * dy + dz * dz <= 9.0) { count++; sx += e.x(); sy += e.y(); sz += e.z(); }
+            }
+            double d = distance(anchor, self);
+            if (count > bestCount || (count == bestCount && d < bestDropDist)) {
+                bestCount = count;
+                bestDropDist = d;
+                dropSite = new Vec(floor(sx / count), floor(sy / count), floor(sz / count));
             }
         }
-        if (best != null) {
-            out.generator = new Vec(floor(best.x()), floor(best.y()), floor(best.z()));
-            // Entity fallback is weaker evidence than a real marker-block cluster.
-            out.generatorConfidence = clamp01(0.5 / (1.0 + bestDistance / (double) radius));
+        if (dropSite != null) {
+            out.generator = dropSite;
+            out.generatorConfidence = clamp01(0.5 + 0.1 * bestCount);
         } else {
             out.generator = null;
             out.generatorConfidence = 0.0;

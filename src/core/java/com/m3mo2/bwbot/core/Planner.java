@@ -90,11 +90,24 @@ public final class Planner {
                 if (gone) return 0;
                 boolean hasGemSites = bb.model != null && !bb.model.gemSites.isEmpty();
                 return hasGemSites && bb.iron() >= 12 ? 350 : 0;
-            case GATHER:
+            case GATHER: {
                 if (gone) return !hasSword(bb) && bb.iron() < 10 ? 300 : 0;
-                boolean generatorKnown = bb.generator != null
+                boolean genKnownG = bb.generator != null
                         || (bb.map != null && bb.map.teamGenerator != null);
-                return generatorKnown ? 300 : 0;
+                boolean shopKnownG = bb.shop != null || (bb.map != null && bb.map.shopKeeper != null);
+                if (!genKnownG) return 0;               // nothing to walk to: SEARCH explores instead
+                if (bb.iron() >= 12 && !shopKnownG) return 0; // pocket full, nowhere to spend it: find the shop
+                return 300;
+            }
+            case SEARCH: {
+                if (gone) return 0;
+                boolean genKnownS = bb.generator != null
+                        || (bb.map != null && bb.map.teamGenerator != null);
+                boolean shopKnownS = bb.shop != null || (bb.map != null && bb.map.shopKeeper != null);
+                if (!genKnownS) return 250;
+                if (bb.iron() >= 12 && !shopKnownS) return 250;
+                return 0;
+            }
             case RUSH_BED:
                 if (gone) return bb.enemyBeds != null && !bb.enemyBeds.isEmpty() ? 650 : 0;
                 return 0;

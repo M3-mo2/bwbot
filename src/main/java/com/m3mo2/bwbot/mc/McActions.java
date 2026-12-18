@@ -171,6 +171,24 @@ public final class McActions implements Actions {
     }
 
     @Override
+    public boolean aimedAt(double x, double y, double z) {
+        try {
+            if (!alive()) return false;
+            EntityPlayerSP player = mc.thePlayer;
+            double eyeY = player.posY + player.getEyeHeight();
+            double dx = x - player.posX, dy = y - eyeY, dz = z - player.posZ;
+            double horizontal = Math.sqrt(dx * dx + dz * dz);
+            float wantYaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+            float wantPitch = (float) -(Math.atan2(dy, horizontal) * 180.0D / Math.PI);
+            if (horizontal < 1.0E-6D) wantPitch = dy > 0 ? -90.0F : 90.0F;
+            return Math.abs(wrapYaw(wantYaw - player.rotationYaw)) <= AIM_DEAD_ZONE
+                    && Math.abs(wantPitch - player.rotationPitch) <= AIM_DEAD_ZONE;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    @Override
     public boolean hold(String item) {
         try {
             markAction();

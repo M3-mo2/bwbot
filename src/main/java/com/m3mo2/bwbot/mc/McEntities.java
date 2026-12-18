@@ -1,6 +1,7 @@
 package com.m3mo2.bwbot.mc;
 
 import com.m3mo2.bwbot.api.EntityView;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
@@ -32,6 +33,38 @@ public final class McEntities {
             });
         }
         return out;
+    }
+
+    /** Dropped items around the player, named "item.<display name>": the generator and emerald signals. */
+    public static List<EntityView> visibleItems(World world, EntityPlayer self, double radius) {
+        List<EntityView> out = new ArrayList<EntityView>();
+        if (world == null || self == null || world.loadedEntityList == null) return out;
+        double r2 = radius * radius;
+        for (Object entry : world.loadedEntityList) {
+            if (!(entry instanceof EntityItem)) continue;
+            EntityItem item = (EntityItem) entry;
+            if (item.isDead) continue;
+            double dx = item.posX - self.posX, dy = item.posY - self.posY, dz = item.posZ - self.posZ;
+            if (dx * dx + dy * dy + dz * dz > r2) continue;
+            ItemStack stack = item.getEntityItem();
+            String label = stack == null ? "item" : "item." + stack.getDisplayName();
+            out.add(new ItemView(item, label));
+        }
+        return out;
+    }
+
+    private static final class ItemView implements EntityView {
+        private final EntityItem item;
+        private final String label;
+
+        ItemView(EntityItem item, String label) { this.item = item; this.label = label; }
+        @Override public String name() { return label; }
+        @Override public double x() { return item.posX; }
+        @Override public double y() { return item.posY; }
+        @Override public double z() { return item.posZ; }
+        @Override public float health() { return 0f; }
+        @Override public String heldItem() { return null; }
+        @Override public boolean isAlive() { return !item.isDead; }
     }
 
     private static double squaredDistance(EntityView e, EntityPlayer self) {
