@@ -14,7 +14,7 @@ FART="$T/fart.jar"
 CP="$V/mc-readable18.jar:$V/forge18-universal.jar:$T/lwjgl.jar:$T/lwjgl_util.jar:$T/guava.jar"
 
 OUT="$ROOT/build"; rm -rf "$OUT"; mkdir -p "$OUT/mcp" "$OUT/classes" "$OUT/reobf" "$OUT/stage"
-VERSION="0.4.3"
+VERSION="0.4.4"
 JAR="$OUT/bwbot-$VERSION.jar"
 
 echo "== 1/4 compile (MCP names)"
