@@ -14,3 +14,4 @@ fi
 "$JAVAC" -encoding UTF-8 -source 1.8 -target 1.8 -Xlint:-options -d "$OUT/classes" @"$OUT/sources.txt"
 "$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.selftest.SelfTest
 "$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.sim.SimSelfTest
+"$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.sim.ScenarioSelfTest

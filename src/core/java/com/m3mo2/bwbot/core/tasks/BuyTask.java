@@ -97,13 +97,17 @@ public final class BuyTask implements Task {
         for (String item : bb.map.purchaseOrder) {
             Integer price = bb.map.prices.get(item);
             if (price == null || price > iron) continue;
-            if (bb.inventory.count(item) >= targetCount(item)) continue;
+            if (bb.inventory.count(item) >= targetCount(bb.map, item)) continue;
             return item;
         }
         return null;
     }
 
-    private static int targetCount(String item) {
+    private static int targetCount(com.m3mo2.bwbot.api.MapProfile map, String item) {
+        if (map != null && map.bundleQty != null && map.bundleQty.containsKey(item)) {
+            Integer bundle = map.bundleQty.get(item);
+            if (bundle != null && bundle.intValue() > 0) return bundle.intValue();
+        }
         return isBlockItem(item) ? STACK_TARGET : 1;
     }
 

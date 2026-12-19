@@ -104,8 +104,16 @@ public final class FightTask implements Task {
         }
 
         // Swing with a sword, not with a fist or a block of wool left in hand from the defence task.
+        boolean armed = false;
         for (int w = 0; w < WEAPONS.length; w++) {
-            if (bb.actions.hold(WEAPONS[w])) break;
+            if (bb.actions.hold(WEAPONS[w])) {
+                armed = true;
+                break;
+            }
+        }
+        if (!armed) {
+            failure = "no sword";
+            return TaskState.FAILED;
         }
         boolean aimed = bb.actions.aimAt(target.x(), target.y() + 1.6, target.z());
         if (distance <= ATTACK_REACH && aimed && now - acquiredTick >= reactionDelay && now >= nextAttackTick) {

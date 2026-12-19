@@ -54,4 +54,6 @@ public final class SearchTask implements Task {
     }
 
     @Override public String failure() { return failure; }
+
+    @Override public void onExit(Blackboard bb) { bb.actions.releaseAll(); }
 }

@@ -17,4 +17,10 @@ public interface SelfView {
 
     /** Held hotbar slot, 0..8. */
     int selectedSlot();
+
+    /** Our scoreboard team name, or null when the server has no teams. */
+    default String team() { return null; }
+
+    /** Our display-name chat colour code, or null when unavailable. */
+    default String nameColour() { return null; }
 }
