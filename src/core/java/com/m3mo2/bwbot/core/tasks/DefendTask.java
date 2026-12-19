@@ -30,6 +30,8 @@ public final class DefendTask implements Task {
     private int attempts;
     private int ticks;
     private String failure;
+    private boolean awaitingVerify;
+    private boolean targetAimed;
 
     @Override public String id() { return "defend"; }
 
@@ -64,8 +66,27 @@ public final class DefendTask implements Task {
                 if (cells.isEmpty()) return TaskState.DONE;
                 target = nearest(cells, bb.self.x(), bb.self.y(), bb.self.z());
                 attempts = 0;
+                awaitingVerify = false;
+                targetAimed = false;
             }
             int[] c = target;
+            if (awaitingVerify) {
+                awaitingVerify = false;
+                if (!bb.world.isAir(c[0], c[1], c[2])) {
+                    cells.remove(c);
+                    target = null;
+                    attempts = 0;
+                    targetAimed = false;
+                    if (cells.isEmpty()) return TaskState.DONE;
+                    return TaskState.RUNNING;
+                }
+                attempts++;
+                if (attempts >= MAX_PLACE_ATTEMPTS) {
+                    failure = "cannot place at " + c[0] + "," + c[1] + "," + c[2];
+                    return TaskState.FAILED;
+                }
+                return TaskState.RUNNING;
+            }
             String id = bb.world.blockId(c[0], c[1], c[2]);
             boolean filled = !bb.world.isAir(c[0], c[1], c[2])
                     || (id != null && !"air".equalsIgnoreCase(id));
@@ -73,6 +94,7 @@ public final class DefendTask implements Task {
             if (filled || !bb.world.canModify(c[0], c[1], c[2])) {
                 cells.remove(c);
                 target = null;
+                targetAimed = false;
                 continue;
             }
             // A block cannot be placed inside the player: if this cell overlaps our own body, step to a cell
@@ -90,6 +112,7 @@ public final class DefendTask implements Task {
             if (stand == null) {
                 cells.remove(c);
                 target = null;
+                targetAimed = false;
                 continue;
             }
 
@@ -105,17 +128,19 @@ public final class DefendTask implements Task {
                 failure = "no wool";
                 return TaskState.FAILED;
             }
-            // Turning the camera is not a refused placement: keep aiming at the SAME cell until the crosshair
-            // is on it, otherwise 3 ticks of turning looked like 3 failures and the camera jumped cell to cell.
-            if (!bb.actions.aimedAt(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5)) {
-                bb.actions.aimAt(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5);   // keep turning, same cell
-                return TaskState.RUNNING;
+            // Turning the camera is not a refused placement: keep aiming at the same target face until the
+            // crosshair is on it, otherwise 3 ticks of turning looked like 3 failures.
+            if (!targetAimed) {
+                double[] face = preferredFace(bb.world, c[0], c[1], c[2]);
+                if (face != null && !bb.actions.aimedAt(face[0], face[1], face[2])) {
+                    bb.actions.aimAt(face[0], face[1], face[2]);
+                    return TaskState.RUNNING;
+                }
+                targetAimed = true;
             }
             if (bb.actions.placeBlock(c[0], c[1], c[2])) {
-                cells.remove(c);
-                target = null;
-                attempts = 0;
-                if (cells.isEmpty()) return TaskState.DONE;
+                // Count the placement only after the world shows the cell filled on the next tick.
+                awaitingVerify = true;
                 return TaskState.RUNNING;
             }
             attempts++;
@@ -127,6 +152,25 @@ public final class DefendTask implements Task {
         }
     }
 
+
+    /** Preferred support face centre: DOWN, then sides, then UP (same order as McActions.placeBlock). */
+    private static double[] preferredFace(WorldView world, int x, int y, int z) {
+        int[][] offsets = {{0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}};
+        for (int i = 0; i < offsets.length; i++) {
+            int sx = x + offsets[i][0];
+            int sy = y + offsets[i][1];
+            int sz = z + offsets[i][2];
+            String id = world.blockId(sx, sy, sz);
+            boolean nonAir = !world.isAir(sx, sy, sz)
+                    && id != null && id.length() > 0 && !"air".equalsIgnoreCase(id);
+            if (!world.isSolid(sx, sy, sz) && !nonAir) continue;
+            double fx = sx + 0.5D + (x > sx ? 0.5D : (x < sx ? -0.5D : 0.0D));
+            double fy = sy + 0.5D + (y > sy ? 0.5D : (y < sy ? -0.5D : 0.0D));
+            double fz = sz + 0.5D + (z > sz ? 0.5D : (z < sz ? -0.5D : 0.0D));
+            return new double[] { fx, fy, fz };
+        }
+        return null;
+    }
 
     /** True when a block placed at c would intersect the player's own bounding box (feet to head). */
     static boolean occupiesBody(Blackboard bb, int[] c) {

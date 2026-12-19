@@ -4,6 +4,7 @@ import com.m3mo2.bwbot.api.Actions;
 import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
 import com.m3mo2.bwbot.core.PurchaseConfirmation;
+import com.m3mo2.bwbot.nav.MoveSignal;
 import com.m3mo2.bwbot.nav.Pathfinder;
 import com.m3mo2.bwbot.nav.Step;
 import net.minecraft.client.Minecraft;
@@ -42,6 +43,13 @@ public final class McActions implements Actions {
     private static final int SHOP_OPEN_WAIT_TICKS = 15;
     private static final int SHOP_OPEN_MAX_ATTEMPTS = 3;
     private static final int BUY_CONFIRM_TICKS = 15;
+    private static final int STUCK_WINDOW_TICKS = 15;
+    private static final double STUCK_MIN_MOVE = 0.08D;
+    private static final int STUCK_ESCAPE_TICKS = 6;
+    private static final int MAX_STUCK_ESCAPES = 3;
+    private static final int PLACE_VERIFY_TICKS = 4;
+    private static final int MAX_PLACE_FACES = 4;
+    private static final int MAX_BRIDGE_REFUSALS = 3;
     private static final Logger LOG = Logger.getLogger("bwbot");
 
     private final Minecraft mc;
@@ -75,6 +83,30 @@ public final class McActions implements Actions {
     private String breakStartId;
     private long breakStartTick;
     private boolean breakPressEdge;
+
+    private boolean stuckSampleValid;
+    private long stuckSampleTick;
+    private double stuckSampleX;
+    private double stuckSampleY;
+    private double stuckSampleZ;
+    private int escapeTicks;
+    private int escapeCount;
+    private int escapeSide = 1;
+
+    private boolean placing;
+    private int placeX;
+    private int placeY;
+    private int placeZ;
+    private final int[] placeSupportX = new int[6];
+    private final int[] placeSupportY = new int[6];
+    private final int[] placeSupportZ = new int[6];
+    private int placeFaceCount;
+    private int placeFaceIndex;
+    private int placeFacesTried;
+    private boolean placeClicked;
+    private long placeClickTick;
+
+    private int bridgeRefusals;
 
     private String heldItem;
     private boolean pendingClick;
@@ -226,22 +258,37 @@ public final class McActions implements Actions {
                 releaseMovement();
                 return false;
             }
+            if (escapeTicks > 0) {
+                lastWhy = "stuck";
+                applyEscapeKeys(player);
+                escapeTicks--;
+                if (escapeTicks == 0) {
+                    path = null;
+                    pathIndex = 0;
+                    hasPathTarget = false;
+                    lastPlanTick = 0;
+                    releaseMovement();
+                    setKey(mc.gameSettings.keyBindSneak, false);
+                    resetStuckSample();
+                }
+                return false;
+            }
             if (arrived(player, x, y, z)) {
                 releaseMovement();
                 path = null;
                 pathIndex = 0;
                 hasPathTarget = false;
+                escapeCount = 0;
+                bridgeRefusals = 0;
+                resetStuckSample();
+                resetPlacement();
                 return true;
             }
             if (!com.m3mo2.bwbot.core.Walk.standable(world, x, y, z)) {
-                com.m3mo2.bwbot.api.Vec stand = com.m3mo2.bwbot.core.Walk.near(world, x, y, z, 2);
-                if (stand == null) {
-                    lastPathLen = 0;
-                    lastWhy = "no standable cell near " + x + "," + y + "," + z;
-                    releaseMovement();
-                    return false;
-                }
-                x = stand.x; y = stand.y; z = stand.z;
+                lastPathLen = 0;
+                lastWhy = "no standable cell";
+                releaseMovement();
+                return false;
             }
             if (!hasPathTarget || pathTargetX != x || pathTargetY != y || pathTargetZ != z) {
                 hasPathTarget = true;
@@ -250,6 +297,9 @@ public final class McActions implements Actions {
                 pathTargetZ = z;
                 path = null;
                 pathIndex = 0;
+                escapeCount = 0;
+                bridgeRefusals = 0;
+                resetStuckSample();
                 planPath(player, x, y, z);
                 lastPlanTick = tick;
             } else if (path == null || pathIndex >= path.size()) {
@@ -263,42 +313,175 @@ public final class McActions implements Actions {
             }
             lastPathLen = path == null ? 0 : path.size();
             if (path == null || path.isEmpty() || pathIndex >= path.size()) {
-                lastWhy = "no path to " + x + "," + y + "," + z;
+                lastWhy = "no path";
                 releaseMovement();
                 return false;
             }
-            lastWhy = "walking";
             Step step = path.get(pathIndex);
             if (reachedStep(player, step)) {
+                if (step.kind == Step.Kind.BRIDGE) {
+                    setKey(mc.gameSettings.keyBindSneak, false);
+                }
                 pathIndex++;
+                bridgeRefusals = 0;
+                resetStuckSample();
                 if (pathIndex >= path.size()) {
                     releaseMovement();
-                    return arrived(player, x, y, z);
+                    boolean ok = arrived(player, x, y, z);
+                    if (ok) escapeCount = 0;
+                    return ok;
                 }
                 step = path.get(pathIndex);
             }
-            boolean facing = turnYaw(player, step.x + 0.5D, step.z + 0.5D);
-            boolean supported = step.kind == Step.Kind.BRIDGE || !world.isAir(step.x, step.y - 1, step.z);
-            boolean forward = facing && supported;
-            KeyBinding forwardKey = mc.gameSettings.keyBindForward;
-            KeyBinding jumpKey = mc.gameSettings.keyBindJump;
-            setKey(forwardKey, forward);
-            if (step.kind == Step.Kind.JUMP_UP) {
-                jumpOneShot = false;
-                setKey(jumpKey, true);
-            } else {
-                setKey(jumpKey, false);
+
+            if (step.kind == Step.Kind.BRIDGE) {
+                if (!hold("wool")) {
+                    failBridge();
+                    return false;
+                }
+                int sx = step.x;
+                int sy = step.y - 1;
+                int sz = step.z;
+                boolean supportSolid = !world.isAir(sx, sy, sz);
+                if (!supportSolid) {
+                    if (!placeBlock(sx, sy, sz)) {
+                        if (isPlacingCell(sx, sy, sz)) {
+                            setKey(mc.gameSettings.keyBindSneak, true);
+                            lastWhy = "walking";
+                            return false;
+                        }
+                        bridgeRefusals++;
+                        if (bridgeRefusals >= MAX_BRIDGE_REFUSALS) {
+                            failBridge();
+                            return false;
+                        }
+                        setKey(mc.gameSettings.keyBindSneak, true);
+                        lastWhy = "walking";
+                        return false;
+                    }
+                    bridgeRefusals = 0;
+                }
+                setKey(mc.gameSettings.keyBindSneak, true);
             }
-            if (!forward) {
-                releaseKey(mc.gameSettings.keyBindBack);
-                releaseKey(mc.gameSettings.keyBindLeft);
-                releaseKey(mc.gameSettings.keyBindRight);
+
+            Step next = pathIndex + 1 < path.size() ? path.get(pathIndex + 1) : null;
+            boolean hasBlocks = step.kind == Step.Kind.BRIDGE;
+            float startYaw = player.rotationYaw;
+            MoveSignal sig = MoveSignal.decide(player.posX, player.posY, player.posZ,
+                    player.rotationYaw, player.rotationPitch, step, next,
+                    player.onGround, false, hasBlocks);
+            float yawError = Math.abs(MoveSignal.wrapYaw(sig.targetYaw - startYaw));
+            float yawStep = clamp(MoveSignal.wrapYaw(sig.targetYaw - player.rotationYaw),
+                    -maxDegPerTick, maxDegPerTick);
+            player.rotationYaw = wrapYaw(player.rotationYaw + yawStep);
+            float pitchStep = clamp(sig.targetPitch - player.rotationPitch, -maxDegPerTick, maxDegPerTick);
+            player.rotationPitch = clamp(player.rotationPitch + pitchStep, -90.0F, 90.0F);
+
+            setKey(mc.gameSettings.keyBindForward, sig.forward);
+            setKey(mc.gameSettings.keyBindBack, sig.back);
+            setKey(mc.gameSettings.keyBindLeft, sig.left);
+            setKey(mc.gameSettings.keyBindRight, sig.right);
+            setKey(mc.gameSettings.keyBindJump, sig.jump);
+            setKey(mc.gameSettings.keyBindSprint, sig.sprint);
+            setKey(mc.gameSettings.keyBindSneak, sig.sneak || step.kind == Step.Kind.BRIDGE);
+
+            if (sig.forward) {
+                if (detectStuck(player)) {
+                    if (escapeCount >= MAX_STUCK_ESCAPES) {
+                        path = null;
+                        pathIndex = 0;
+                        hasPathTarget = false;
+                        lastWhy = "stuck";
+                        releaseMovement();
+                        setKey(mc.gameSettings.keyBindSneak, false);
+                        resetStuckSample();
+                        return false;
+                    }
+                    escapeCount++;
+                    escapeTicks = STUCK_ESCAPE_TICKS;
+                    logStuck(player, escapeCount);
+                    lastWhy = "stuck";
+                    applyEscapeKeys(player);
+                    escapeTicks--;
+                    resetStuckSample();
+                    if (escapeTicks == 0) {
+                        path = null;
+                        pathIndex = 0;
+                        hasPathTarget = false;
+                        lastPlanTick = 0;
+                        releaseMovement();
+                    }
+                    return false;
+                }
+            } else {
+                resetStuckSample();
+            }
+
+            if (sig.forward) {
+                lastWhy = "walking";
+            } else if (yawError > 20.0F) {
+                lastWhy = "turning";
+            } else {
+                lastWhy = "walking";
             }
             return false;
         } catch (Throwable t) {
             logError("stepToward", t);
             return false;
         }
+    }
+
+    private void applyEscapeKeys(EntityPlayerSP player) {
+        escapeSide = -escapeSide;
+        setKey(mc.gameSettings.keyBindForward, false);
+        setKey(mc.gameSettings.keyBindBack, false);
+        setKey(mc.gameSettings.keyBindSprint, false);
+        setKey(mc.gameSettings.keyBindLeft, escapeSide < 0);
+        setKey(mc.gameSettings.keyBindRight, escapeSide > 0);
+        setKey(mc.gameSettings.keyBindJump, true);
+    }
+
+    private void logStuck(EntityPlayerSP player, int n) {
+        LOG.info("[bwbot] stuck at " + Math.round(player.posX) + "," + Math.round(player.posY) + ","
+                + Math.round(player.posZ) + " -> escape " + n);
+    }
+
+    private boolean detectStuck(EntityPlayerSP player) {
+        if (!stuckSampleValid) {
+            stuckSampleValid = true;
+            stuckSampleTick = tick;
+            stuckSampleX = player.posX;
+            stuckSampleY = player.posY;
+            stuckSampleZ = player.posZ;
+            return false;
+        }
+        if (tick - stuckSampleTick < STUCK_WINDOW_TICKS) return false;
+        double dx = player.posX - stuckSampleX;
+        double dy = player.posY - stuckSampleY;
+        double dz = player.posZ - stuckSampleZ;
+        double moved = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        stuckSampleTick = tick;
+        stuckSampleX = player.posX;
+        stuckSampleY = player.posY;
+        stuckSampleZ = player.posZ;
+        return moved < STUCK_MIN_MOVE;
+    }
+
+    private void resetStuckSample() {
+        stuckSampleValid = false;
+    }
+
+    private void failBridge() {
+        releaseMovement();
+        setKey(mc.gameSettings.keyBindSneak, false);
+        path = null;
+        pathIndex = 0;
+        hasPathTarget = false;
+        lastPlanTick = 0;
+        lastWhy = "bridge no wool";
+        bridgeRefusals = 0;
+        resetStuckSample();
+        resetPlacement();
     }
 
     @Override
@@ -330,16 +513,92 @@ public final class McActions implements Actions {
             // looks like a bot fighting the camera.
             if (overlapsPlayer(mc.thePlayer, x, y, z)) return false;
             if (heldItem != null && !hold(heldItem)) return false;
-            if (!aimAt(x + 0.5D, y + 0.5D, z + 0.5D)) return false;
-            setKey(mc.gameSettings.keyBindUseItem, true);
-            useOneShot = true;
-            return true;
+            if (!placing || placeX != x || placeY != y || placeZ != z) {
+                startPlacement(x, y, z);
+                if (placeFaceCount == 0) {
+                    resetPlacement();
+                    return false;
+                }
+            }
+            while (placeFaceIndex < placeFaceCount && placeFacesTried < MAX_PLACE_FACES) {
+                int sx = placeSupportX[placeFaceIndex];
+                int sy = placeSupportY[placeFaceIndex];
+                int sz = placeSupportZ[placeFaceIndex];
+                // Face centre = support centre + 0.5 * normal toward the target cell.
+                double fx = sx + 0.5D + (x > sx ? 0.5D : (x < sx ? -0.5D : 0.0D));
+                double fy = sy + 0.5D + (y > sy ? 0.5D : (y < sy ? -0.5D : 0.0D));
+                double fz = sz + 0.5D + (z > sz ? 0.5D : (z < sz ? -0.5D : 0.0D));
+                if (!placeClicked) {
+                    if (!aimedAt(fx, fy, fz)) {
+                        aimAt(fx, fy, fz);
+                        return false;
+                    }
+                    setKey(mc.gameSettings.keyBindUseItem, true);
+                    useOneShot = true;
+                    placeClicked = true;
+                    placeClickTick = tick;
+                    placeFacesTried++;
+                    return false;
+                }
+                if (!isAirId(world.blockId(x, y, z))) {
+                    resetPlacement();
+                    return true;
+                }
+                if (tick - placeClickTick >= PLACE_VERIFY_TICKS) {
+                    placeFaceIndex++;
+                    placeClicked = false;
+                    continue;
+                }
+                return false;
+            }
+            resetPlacement();
+            return false;
         } catch (Throwable t) {
             logError("placeBlock", t);
             return false;
         }
     }
 
+    private void startPlacement(int x, int y, int z) {
+        placing = true;
+        placeX = x;
+        placeY = y;
+        placeZ = z;
+        placeFaceCount = 0;
+        placeFaceIndex = 0;
+        placeFacesTried = 0;
+        placeClicked = false;
+        placeClickTick = 0L;
+        int[][] offsets = {{0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}};
+        for (int i = 0; i < offsets.length; i++) {
+            int sx = x + offsets[i][0];
+            int sy = y + offsets[i][1];
+            int sz = z + offsets[i][2];
+            String id = world.blockId(sx, sy, sz);
+            if (!world.isSolid(sx, sy, sz) || isAirId(id)) continue;
+            placeSupportX[placeFaceCount] = sx;
+            placeSupportY[placeFaceCount] = sy;
+            placeSupportZ[placeFaceCount] = sz;
+            placeFaceCount++;
+        }
+    }
+
+    private void resetPlacement() {
+        placing = false;
+        placeFaceCount = 0;
+        placeFaceIndex = 0;
+        placeFacesTried = 0;
+        placeClicked = false;
+        placeClickTick = 0L;
+    }
+
+    private boolean isPlacingCell(int x, int y, int z) {
+        return placing && placeX == x && placeY == y && placeZ == z;
+    }
+
+    private static boolean isAirId(String id) {
+        return id == null || id.length() == 0 || "air".equalsIgnoreCase(id);
+    }
 
     /** True when a block at (x,y,z) would intersect the player's bounding box (feet to head). */
     private static boolean overlapsPlayer(EntityPlayerSP p, int x, int y, int z) {
@@ -753,6 +1012,11 @@ public final class McActions implements Actions {
             pathIndex = 0;
             hasPathTarget = false;
             lastPlanTick = 0;
+            escapeTicks = 0;
+            escapeCount = 0;
+            bridgeRefusals = 0;
+            resetStuckSample();
+            resetPlacement();
             breaking = false;
             breakStartId = null;
             breakPressEdge = false;
@@ -830,6 +1094,8 @@ public final class McActions implements Actions {
             releaseKey(settings.keyBindLeft);
             releaseKey(settings.keyBindRight);
             releaseKey(settings.keyBindJump);
+            releaseKey(settings.keyBindSneak);
+            releaseKey(settings.keyBindSprint);
         } catch (Throwable ignored) {
         }
     }

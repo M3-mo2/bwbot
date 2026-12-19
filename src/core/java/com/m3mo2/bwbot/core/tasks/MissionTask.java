@@ -14,6 +14,7 @@ public final class MissionTask implements Task {
     private String failure;
     private Vec lastPlace;
     private int placeAttempts;
+    private Vec pendingSupport;
     private GetEmeraldTask emerald;
 
     @Override public String id() { return "mission"; }
@@ -30,7 +31,8 @@ public final class MissionTask implements Task {
 
     private TaskState bridgeToMid(Blackboard bb) {
         WorldModel model = bb.model;
-        Vec mid = model == null ? null : model.midPoint();
+        Vec mid = bb.missionTarget != null ? bb.missionTarget
+                : (model == null ? null : model.midPoint());
         if (mid == null) {
             failure = "no mid";
             return TaskState.FAILED;
@@ -39,8 +41,9 @@ public final class MissionTask implements Task {
         int bx = (int) Math.floor(bb.self.x());
         int by = (int) Math.floor(bb.self.y());
         int bz = (int) Math.floor(bb.self.z());
-        if (model.mid != null && model.mid.contains(new Vec(bx, by, bz))) return TaskState.DONE;
-        if (mid.distanceTo(bb.self.x(), bb.self.y(), bb.self.z()) <= MID_DONE_DISTANCE) {
+        if ((model != null && model.mid != null && model.mid.contains(new Vec(bx, by, bz)))
+                || mid.distanceTo(bb.self.x(), bb.self.y(), bb.self.z()) <= MID_DONE_DISTANCE) {
+            pendingSupport = null;
             return TaskState.DONE;
         }
 
@@ -61,22 +64,46 @@ public final class MissionTask implements Task {
         }
 
         Vec next = new Vec(nx, by, nz);
-        if (bb.world.isAir(next.x, next.y - 1, next.z)) {
-            if (!bb.actions.placeBlock(next.x, next.y - 1, next.z)) {
-                if (next.equals(lastPlace)) {
+        Vec below = new Vec(next.x, next.y - 1, next.z);
+        if (pendingSupport != null) {
+            Vec support = pendingSupport;
+            pendingSupport = null;
+            if (!bb.world.isAir(support.x, support.y, support.z)) {
+                lastPlace = null;
+                placeAttempts = 0;
+            } else {
+                if (support.equals(lastPlace)) {
                     placeAttempts++;
                 } else {
-                    lastPlace = next;
+                    lastPlace = support;
                     placeAttempts = 1;
                 }
                 if (placeAttempts >= MAX_PLACE_ATTEMPTS) {
-                    failure = "cannot place at " + next.x + "," + (next.y - 1) + "," + next.z;
+                    failure = "cannot place at " + support.x + "," + support.y + "," + support.z;
                     return TaskState.FAILED;
                 }
                 return TaskState.RUNNING;
             }
+        }
+        if (bb.world.isAir(below.x, below.y, below.z)) {
+            if (!bb.actions.placeBlock(below.x, below.y, below.z)) {
+                if (below.equals(lastPlace)) {
+                    placeAttempts++;
+                } else {
+                    lastPlace = below;
+                    placeAttempts = 1;
+                }
+                if (placeAttempts >= MAX_PLACE_ATTEMPTS) {
+                    failure = "cannot place at " + below.x + "," + below.y + "," + below.z;
+                    return TaskState.FAILED;
+                }
+                return TaskState.RUNNING;
+            }
+            // Wait for the next tick to verify the cell is no longer air before stepping onto it.
+            pendingSupport = below;
             lastPlace = null;
             placeAttempts = 0;
+            return TaskState.RUNNING;
         }
 
         bb.actions.stepToward(next.x, next.y, next.z);

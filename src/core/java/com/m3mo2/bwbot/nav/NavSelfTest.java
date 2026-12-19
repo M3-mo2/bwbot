@@ -119,7 +119,23 @@ public final class NavSelfTest {
         gap2.floor(0, 4, 0, 0, 63);
         gap2.floor(7, 10, 0, 0, 63);
         List<Step> two = new Pathfinder(gap2, true).plan(0, 64, 0, 10, 64, 0, 8000);
-        check("two-block gap is empty", two.isEmpty(), "path=" + two);
+        List<Step> noBlocksTwo = new Pathfinder(gap2, false).plan(0, 64, 0, 10, 64, 0, 8000);
+        check("two-block gap bridges with two BRIDGE steps",
+                count(two, Step.Kind.BRIDGE) == 2 && !two.isEmpty() && noBlocksTwo.isEmpty(),
+                "path=" + two + " noBlocks=" + noBlocksTwo);
+
+        Grid gap4 = new Grid();
+        gap4.floor(0, 4, 0, 0, 63);
+        gap4.floor(9, 12, 0, 0, 63);
+        List<Step> fourGap = new Pathfinder(gap4, true).plan(0, 64, 0, 12, 64, 0, 8000);
+        boolean fourGapOk = count(fourGap, Step.Kind.BRIDGE) == 4 && !fourGap.isEmpty();
+        for (int i = 0; i < fourGap.size(); i++) {
+            Step s = fourGap.get(i);
+            if (s.kind == Step.Kind.BRIDGE && (s.x < 5 || s.x > 8 || s.y != 64 || s.z != 0)) {
+                fourGapOk = false;
+            }
+        }
+        check("four-block gap bridges step by step", fourGapOk, "path=" + fourGap);
 
         Grid walled = new Grid();
         walled.floor(-20, 20, -20, 20, 63);

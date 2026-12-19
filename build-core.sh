@@ -15,3 +15,5 @@ fi
 "$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.selftest.SelfTest
 "$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.sim.SimSelfTest
 "$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.sim.ScenarioSelfTest
+"$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.nav.NavSelfTest
+"$JAVA" -cp "$OUT/classes" com.m3mo2.bwbot.nav.MoveSignalSelfTest

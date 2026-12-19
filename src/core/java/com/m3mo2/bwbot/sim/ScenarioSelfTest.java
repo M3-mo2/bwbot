@@ -12,6 +12,7 @@ import com.m3mo2.bwbot.core.Blackboard;
 import com.m3mo2.bwbot.core.BotLoop;
 import com.m3mo2.bwbot.core.Goal;
 import com.m3mo2.bwbot.core.Log;
+import com.m3mo2.bwbot.core.Mission;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.TaskFactory;
 import com.m3mo2.bwbot.core.TaskState;
@@ -20,6 +21,7 @@ import com.m3mo2.bwbot.core.model.WorldModel;
 import com.m3mo2.bwbot.core.tasks.BuyTask;
 import com.m3mo2.bwbot.core.tasks.DefendTask;
 import com.m3mo2.bwbot.core.tasks.FightTask;
+import com.m3mo2.bwbot.core.tasks.MissionTask;
 import com.m3mo2.bwbot.core.tasks.MoveAndFightTask;
 import com.m3mo2.bwbot.core.tasks.MoveToTask;
 import com.m3mo2.bwbot.core.tasks.SearchTask;
@@ -164,6 +166,10 @@ public final class ScenarioSelfTest {
         boolean holdEnabled = true;
         boolean holdSwordOnly;
         boolean placedOverlap;
+        boolean requireSupport;
+        boolean unsafeStep;
+        int holdLimit = -1;
+        int holdCalls;
         final List<String> steps = new ArrayList<String>();
         final List<String> holds = new ArrayList<String>();
         final List<String> placed = new ArrayList<String>();
@@ -179,12 +185,15 @@ public final class ScenarioSelfTest {
         @Override public boolean aimAt(double x, double y, double z) { return true; }
         @Override public boolean hold(String item) {
             holds.add(item);
+            holdCalls++;
             if (!holdEnabled) return false;
+            if (holdLimit >= 0 && holdCalls > holdLimit) return false;
             if (holdSwordOnly) return item != null && item.endsWith("_sword");
             return true;
         }
         @Override public boolean stepToward(int x, int y, int z) {
             steps.add(x + "," + y + "," + z);
+            if (requireSupport && world != null && world.isAir(x, y - 1, z)) unsafeStep = true;
             if (moveSelf && self != null) {
                 self.x = x + 0.5;
                 self.y = y;
@@ -666,6 +675,78 @@ public final class ScenarioSelfTest {
                 "state=" + unarmedState + " reason=" + unarmedRush.failure());
     }
 
+    private static void s8() {
+        SWorld world = new SWorld();
+        world.floor(0, 9, 0, 8, 63);
+        world.floor(14, 24, 0, 8, 63);
+        SClock clock = new SClock();
+        SSelf self = new SSelf(9.5, 64, 4.5);
+        SInventory inv = new SInventory();
+        inv.set("wool", 16);
+        SActions actions = new SActions(clock);
+        actions.self = self;
+        actions.world = world;
+        actions.moveSelf = true;
+        actions.requireSupport = true;
+        Blackboard bb = board(clock, world, self, inv, actions, profile());
+        bb.mission = Mission.BRIDGE_TO_MID;
+        bb.missionTarget = new Vec(18, 64, 4);
+        MissionTask task = new MissionTask();
+        TaskState state = TaskState.RUNNING;
+        for (int i = 0; i < 300 && state == TaskState.RUNNING; i++) {
+            state = task.tick(bb);
+            clock.advance(1);
+        }
+        boolean supports = true;
+        for (int x = 10; x <= 13; x++) {
+            if (!world.isSolid(x, 63, 4)) supports = false;
+        }
+        check("S8 bridge places support before every step across a 4-block gap",
+                state == TaskState.DONE && supports && !actions.unsafeStep
+                        && self.x >= 14.0,
+                "state=" + state + " supports=" + supports + " unsafe=" + actions.unsafeStep
+                        + " placed=" + actions.placed + " pos=" + self.x + "," + self.z);
+
+        SWorld halfWorld = new SWorld();
+        halfWorld.floor(0, 9, 0, 8, 63);
+        halfWorld.floor(14, 24, 0, 8, 63);
+        SClock halfClock = new SClock();
+        SSelf halfSelf = new SSelf(9.5, 64, 4.5);
+        SInventory halfInv = new SInventory();
+        halfInv.set("wool", 16);
+        SActions halfActions = new SActions(halfClock);
+        halfActions.self = halfSelf;
+        halfActions.world = halfWorld;
+        halfActions.moveSelf = true;
+        halfActions.requireSupport = true;
+        halfActions.holdLimit = 2;
+        Blackboard halfBb = board(halfClock, halfWorld, halfSelf, halfInv, halfActions, profile());
+        halfBb.mission = Mission.BRIDGE_TO_MID;
+        halfBb.missionTarget = new Vec(18, 64, 4);
+        MissionTask halfTask = new MissionTask();
+        TaskState halfState = TaskState.RUNNING;
+        boolean halfThrew = false;
+        for (int i = 0; i < 40 && halfState == TaskState.RUNNING; i++) {
+            try {
+                halfState = halfTask.tick(halfBb);
+            } catch (Throwable t) {
+                halfThrew = true;
+                break;
+            }
+            halfClock.advance(1);
+        }
+        int halfBlockX = (int) Math.floor(halfSelf.x);
+        int halfBlockZ = (int) Math.floor(halfSelf.z);
+        boolean underFootSolid = !halfWorld.isAir(halfBlockX, 63, halfBlockZ);
+        check("S8 bridge wool failure half-way stops safely at the edge",
+                !halfThrew && halfState == TaskState.FAILED && "no wool".equals(halfTask.failure())
+                        && !halfActions.unsafeStep && halfSelf.y >= 64.0
+                        && halfBlockX <= 10 && underFootSolid,
+                "state=" + halfState + " reason=" + halfTask.failure() + " threw=" + halfThrew
+                        + " unsafe=" + halfActions.unsafeStep + " pos=" + halfSelf.x + "," + halfSelf.y
+                        + "," + halfSelf.z + " underSolid=" + underFootSolid);
+    }
+
     private static void stability() {
         SClock clock = new SClock();
         SWorld airWorld = new SWorld();
@@ -716,6 +797,7 @@ public final class ScenarioSelfTest {
         s5();
         s6();
         s7();
+        s8();
         stability();
         return failures;
     }

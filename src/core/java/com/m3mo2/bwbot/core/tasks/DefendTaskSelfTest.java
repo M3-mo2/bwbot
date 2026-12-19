@@ -68,6 +68,7 @@ public final class DefendTaskSelfTest {
         final List<String> steps = new ArrayList<String>();
         boolean holdOk = true;
         FakeSelf moveSelf;
+        FakeWorld world;
         int aimDelayTicks;
         String refuseCell;
         @Override public boolean aimAt(double x, double y, double z) { return true; }
@@ -86,6 +87,7 @@ public final class DefendTaskSelfTest {
             String key = x + "," + y + "," + z;
             if (key.equals(refuseCell)) return false;
             placed.add(key);
+            if (world != null) world.filled.add(key);
             return true;
         }
         @Override public boolean breakBlock(int x, int y, int z) { return true; }
@@ -108,6 +110,7 @@ public final class DefendTaskSelfTest {
         MapProfile map = new MapProfile("test", new Vec(0, 64, 0), new Vec(4, 64, 4), new Vec(2, 64, 0),
                 new Vec(-6, 64, 0), rushSide, prices, Arrays.asList("wool", "stone_sword"));
         actions.moveSelf = self;
+        actions.world = world;
         return new Blackboard(new FakeClock(), world, self, new FakeInventory(), actions, map);
     }
 

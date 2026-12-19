@@ -11,6 +11,7 @@ import com.m3mo2.bwbot.core.Blackboard;
 import com.m3mo2.bwbot.core.BotLoop;
 import com.m3mo2.bwbot.core.Goal;
 import com.m3mo2.bwbot.core.Log;
+import com.m3mo2.bwbot.core.Mission;
 import com.m3mo2.bwbot.core.Planner;
 import com.m3mo2.bwbot.core.Task;
 import com.m3mo2.bwbot.core.TaskFactory;
@@ -767,6 +768,200 @@ public final class FullMatchSim {
         }
     }
 
+    static final int BRIDGE_GAP_MIN_X = 10;
+    static final int BRIDGE_GAP_MAX_X = 13;
+    static final Vec BRIDGE_TARGET = new Vec(18, FEET_Y, 4);
+
+    static final class BridgeWorld implements WorldView {
+        private final Map<Long, String> special = new HashMap<Long, String>();
+
+        void setBlock(int x, int y, int z, String id) {
+            special.put(key(x, y, z), id);
+        }
+
+        void setWool(int x, int y, int z) {
+            setBlock(x, y, z, "wool");
+        }
+
+        private static boolean isFloor(int x, int y, int z) {
+            if (y != FLOOR_Y || z < 0 || z > 8) return false;
+            return (x >= 0 && x <= 9) || (x >= 14 && x <= 24);
+        }
+
+        @Override public String blockId(int x, int y, int z) {
+            String id = special.get(key(x, y, z));
+            if (id != null) return id;
+            return isFloor(x, y, z) ? "stone" : "air";
+        }
+
+        @Override public boolean isAir(int x, int y, int z) {
+            return "air".equals(blockId(x, y, z));
+        }
+
+        @Override public boolean canModify(int x, int y, int z) {
+            return true;
+        }
+
+        @Override public boolean isSolid(int x, int y, int z) {
+            return !isAir(x, y, z);
+        }
+
+        private static long key(int x, int y, int z) {
+            return (((long) (x & 0x1FFFFF)) << 42)
+                    | (((long) (y & 0x1FFFFF)) << 21)
+                    | ((long) (z & 0x1FFFFF));
+        }
+    }
+
+    static final class BridgeActions implements Actions {
+        private final BridgeWorld world;
+        private final SimSelf self;
+        private final SimInventory inventory;
+        private final List<String> placed = new ArrayList<String>();
+        private int holdLimit = -1;
+        private int holdCalls;
+        boolean unsafeStep;
+        boolean steppedOntoBridgedCell;
+        int releaseCount;
+
+        BridgeActions(BridgeWorld world, SimSelf self, SimInventory inventory) {
+            this.world = world;
+            this.self = self;
+            this.inventory = inventory;
+        }
+
+        @Override public boolean aimAt(double x, double y, double z) { return true; }
+        @Override public boolean aimedAt(double x, double y, double z) { return true; }
+
+        @Override public boolean hold(String item) {
+            holdCalls++;
+            if (holdLimit >= 0 && holdCalls > holdLimit) return false;
+            return inventory.count(item) > 0;
+        }
+
+        @Override public boolean stepToward(int x, int y, int z) {
+            if (isGap(x, z) && world.isAir(x, y - 1, z)) {
+                unsafeStep = true;
+                return false;
+            }
+            if (!Walk.standable(world, x, y, z)) return false;
+            self.moveToBlock(x, y, z);
+            if (isGap(x, z)) steppedOntoBridgedCell = true;
+            return true;
+        }
+
+        private static boolean isGap(int x, int z) {
+            return x >= BRIDGE_GAP_MIN_X && x <= BRIDGE_GAP_MAX_X && z >= 0 && z <= 8;
+        }
+
+        @Override public boolean jump() { return true; }
+
+        @Override public boolean placeBlock(int x, int y, int z) {
+            if (!world.canModify(x, y, z) || !world.isAir(x, y, z)) return false;
+            double half = 0.35;
+            if (self.x() + half > x && self.x() - half < x + 1.0
+                    && self.z() + half > z && self.z() - half < z + 1.0
+                    && self.y() + 1.8 > y && self.y() < y + 1.0) {
+                return false;
+            }
+            world.setWool(x, y, z);
+            placed.add(x + "," + y + "," + z);
+            return true;
+        }
+
+        @Override public boolean breakBlock(int x, int y, int z) { return false; }
+        @Override public boolean attack() { return false; }
+        @Override public boolean buy(String item) { return false; }
+        @Override public void releaseAll() { releaseCount++; }
+    }
+
+    static int runBridgeScenarios() {
+        int failures = 0;
+        // Success: a four-block gap east of our base is bridged one cell at a time.
+        BridgeWorld world = new BridgeWorld();
+        SimSelf self = new SimSelf(9.5, FEET_Y, 4.5);
+        self.setTeam("blue");
+        SimInventory inv = new SimInventory();
+        inv.add("wool", 16);
+        FakeClock clock = new FakeClock();
+        MapProfile map = profile();
+        BridgeActions actions = new BridgeActions(world, self, inv);
+        Blackboard bb = new Blackboard(clock, world, self, inv, actions, map);
+        bb.generator = new Vec(2, FEET_Y, 2);
+        bb.plannedBedLayers = 0;
+        bb.mission = Mission.BRIDGE_TO_MID;
+        bb.missionTarget = BRIDGE_TARGET;
+        BotLoop loop = new BotLoop(bb, new Planner(), new TaskFactory(new Random(7L)), Log.SILENT);
+        boolean threw = false;
+        Throwable thrown = null;
+        for (int t = 0; t < 200; t++) {
+            clock.set(t);
+            try {
+                loop.tick();
+            } catch (Throwable e) {
+                threw = true;
+                thrown = e;
+                break;
+            }
+        }
+        boolean supportsSolid = true;
+        for (int x = BRIDGE_GAP_MIN_X; x <= BRIDGE_GAP_MAX_X; x++) {
+            if (world.isAir(x, FLOOR_Y, 4)) supportsSolid = false;
+        }
+        boolean ok = !threw && !actions.unsafeStep && supportsSolid
+                && actions.steppedOntoBridgedCell && self.blockX() >= 14;
+        if (ok) {
+            System.out.println("PASS  bridge scenario: every step onto a bridged cell had solid support");
+        } else {
+            failures++;
+            System.out.println("FAIL  bridge scenario: threw=" + threw
+                    + (thrown == null ? "" : " " + thrown)
+                    + " unsafe=" + actions.unsafeStep + " supports=" + supportsSolid
+                    + " placed=" + actions.placed + " pos=" + self.x() + "," + self.z());
+        }
+
+        // Hold fails half-way: the bot must stop above y=64 and never step into the void.
+        BridgeWorld world2 = new BridgeWorld();
+        SimSelf self2 = new SimSelf(9.5, FEET_Y, 4.5);
+        self2.setTeam("blue");
+        SimInventory inv2 = new SimInventory();
+        inv2.add("wool", 16);
+        FakeClock clock2 = new FakeClock();
+        BridgeActions actions2 = new BridgeActions(world2, self2, inv2);
+        actions2.holdLimit = 2;
+        Blackboard bb2 = new Blackboard(clock2, world2, self2, inv2, actions2, map);
+        bb2.generator = new Vec(2, FEET_Y, 2);
+        bb2.plannedBedLayers = 0;
+        bb2.mission = Mission.BRIDGE_TO_MID;
+        bb2.missionTarget = BRIDGE_TARGET;
+        BotLoop loop2 = new BotLoop(bb2, new Planner(), new TaskFactory(new Random(7L)), Log.SILENT);
+        boolean threw2 = false;
+        Throwable thrown2 = null;
+        for (int t = 0; t < 100; t++) {
+            clock2.set(t);
+            try {
+                loop2.tick();
+            } catch (Throwable e) {
+                threw2 = true;
+                thrown2 = e;
+                break;
+            }
+        }
+        boolean safe = !threw2 && !actions2.unsafeStep && self2.y() >= FEET_Y
+                && self2.blockX() <= BRIDGE_GAP_MAX_X
+                && !world2.isAir(self2.blockX(), FLOOR_Y, self2.blockZ());
+        if (safe) {
+            System.out.println("PASS  bridge scenario: wool failure half-way stops safely (y>=" + FEET_Y + ")");
+        } else {
+            failures++;
+            System.out.println("FAIL  bridge scenario wool failure: threw=" + threw2
+                    + (thrown2 == null ? "" : " " + thrown2)
+                    + " unsafe=" + actions2.unsafeStep + " pos=" + self2.x() + "," + self2.y()
+                    + "," + self2.z() + " placed=" + actions2.placed);
+        }
+        return failures;
+    }
+
     static final class SeedResult {
         final int seed;
         final VariantResult late;
@@ -916,7 +1111,7 @@ public final class FullMatchSim {
             results.add(runSeed(seed));
         }
         printReport(results, seeds);
-        int failures = 0;
+        int failures = runBridgeScenarios();
         for (int i = 0; i < results.size(); i++) failures += results.get(i).failures.size();
         int rushBroken = 0;
         for (int i = 0; i < results.size(); i++) {

@@ -31,6 +31,20 @@ No Minecraft client, no server, no Forge classes: it only uses the `api` interfa
   targeted (A5), no throwing ticks / no task ping >600 ticks / `enabled` stays true / every task exit
   releases input (A6), finite in-bounds position and non-negative iron/wool (A7).
 
+## Bridge the gap scenario (T21)
+
+`FullMatchSim` also runs a deterministic bridge scenario against a separate fake world: our base ends at x=9, a
+platform starts at x=14 (4-block gap x=10..13), the bot starts at the edge with 16 wool and a
+`Mission.BRIDGE_TO_MID` target on the platform. Two checks run every time (and are printed in the report):
+
+- **Support before step**: every step onto a gap cell must happen only after its support block
+  `(x, 63, z)` is solid in the world; the run must reach the platform without any unsafe step.
+- **Wool fails half-way**: `hold("wool")` starts returning false after two holds; the bot must stop safely with
+  `y >= 64`, a solid block under its feet, no unsafe step, and no exception.
+
+`ScenarioSelfTest` mirrors the same two cases as **S8** (`S8 bridge places support before every step across a
+4-block gap`, `S8 bridge wool failure half-way stops safely at the edge`).
+
 ## What it does not model
 
 - No real Minecraft physics, collision, knockback, fall damage, gravity, or client tick loop.

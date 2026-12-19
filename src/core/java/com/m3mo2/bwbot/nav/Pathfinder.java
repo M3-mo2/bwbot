@@ -91,13 +91,14 @@ public final class Pathfinder {
                 if (hasBlocks) {
                     int mx = cur.x + dx;
                     int mz = cur.z + dz;
-                    int bx = cur.x + 2 * dx;
-                    int bz = cur.z + 2 * dz;
                     boolean gap = !world.isSolid(mx, cur.y - 1, mz)
                             && world.isAir(mx, cur.y, mz)
                             && world.isAir(mx, cur.y + 1, mz);
-                    if (gap && canStand(bx, cur.y, bz)) {
-                        seq = offer(open, best, cur, Step.Kind.BRIDGE, bx, cur.y, bz, tx, ty, tz, seq);
+                    if (gap) {
+                        // The BRIDGE step is the gap cell itself: callers place its support at
+                        // (step.x, step.y - 1, step.z) before stepping onto it. Chaining these steps
+                        // bridges multi-block gaps one cell at a time.
+                        seq = offer(open, best, cur, Step.Kind.BRIDGE, mx, cur.y, mz, tx, ty, tz, seq);
                     }
                 }
             }

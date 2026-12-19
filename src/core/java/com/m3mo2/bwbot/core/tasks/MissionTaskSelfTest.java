@@ -77,6 +77,7 @@ public final class MissionTaskSelfTest {
 
     static final class FakeActions implements Actions {
         boolean holdOk = true;
+        FakeWorld world;
         final List<String> holds = new ArrayList<String>();
         final List<String> placed = new ArrayList<String>();
         final List<String> steps = new ArrayList<String>();
@@ -93,6 +94,7 @@ public final class MissionTaskSelfTest {
         @Override public boolean jump() { return true; }
         @Override public boolean placeBlock(int x, int y, int z) {
             placed.add(x + "," + y + "," + z);
+            if (world != null) world.solid.add(x + "," + y + "," + z);
             return true;
         }
         @Override public boolean breakBlock(int x, int y, int z) { return true; }
@@ -133,6 +135,7 @@ public final class MissionTaskSelfTest {
         Map<String, Integer> prices = new HashMap<String, Integer>();
         MapProfile map = new MapProfile("test", new Vec(0, 64, 0), new Vec(4, 64, 4), new Vec(2, 64, 0),
                 new Vec(-6, 64, 0), "north", prices, Arrays.asList("wool", "stone_sword"));
+        actions.world = world;
         return new Blackboard(clock, world, self, inv, actions, map);
     }
 
@@ -155,9 +158,11 @@ public final class MissionTaskSelfTest {
         bridgeBb.model = bridgeModel(bridgeWorld);
         bridgeBb.mission = Mission.BRIDGE_TO_MID;
         MissionTask bridgeTask = new MissionTask();
+        TaskState bridgeFirst = bridgeTask.tick(bridgeBb);
+        bridgeClock.advance(1);
         TaskState bridgeState = bridgeTask.tick(bridgeBb);
         check("bridge places a block under the next step when there is air below",
-                bridgeState == TaskState.RUNNING
+                bridgeFirst == TaskState.RUNNING && bridgeState == TaskState.RUNNING
                         && bridgeActions.placed.contains("1,63,0")
                         && bridgeActions.steps.contains("1,64,0")
                         && bridgeActions.holds.contains("wool"),
