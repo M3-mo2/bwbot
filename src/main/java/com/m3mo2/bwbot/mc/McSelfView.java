@@ -3,6 +3,8 @@ package com.m3mo2.bwbot.mc;
 import com.m3mo2.bwbot.api.SelfView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.scoreboard.Scoreboard;
+import net.minecraft.scoreboard.Team;
 
 public final class McSelfView implements SelfView {
     private final Minecraft mc;
@@ -68,5 +70,24 @@ public final class McSelfView implements SelfView {
         EntityPlayerSP p = player();
         if (p == null || p.inventory == null) return 0;
         return p.inventory.currentItem;
+    }
+
+    @Override
+    public String team() {
+        try {
+            EntityPlayerSP p = player();
+            if (p == null || mc.theWorld == null) return null;
+            Scoreboard board = mc.theWorld.getScoreboard();
+            if (board == null) return null;
+            Team team = board.getPlayersTeam(p.getName());
+            return team == null ? null : team.getRegisteredName();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    @Override
+    public String nameColour() {
+        return McEntities.nameColour(player());
     }
 }

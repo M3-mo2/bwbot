@@ -152,7 +152,7 @@ public final class McEntities {
     }
 
     /** First chat colour code of the display name, e.g. "§b" for a blue team player, or null. */
-    private static String nameColour(EntityPlayer player) {
+    static String nameColour(EntityPlayer player) {
         try {
             if (player.getDisplayName() == null) return null;
             String text = player.getDisplayName().getFormattedText();
@@ -180,6 +180,11 @@ public final class McEntities {
         @Override
         public String team() {
             return team;
+        }
+
+        @Override
+        public String nameColour() {
+            return McEntities.nameColour(player);
         }
 
         @Override

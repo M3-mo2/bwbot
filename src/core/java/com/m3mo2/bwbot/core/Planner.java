@@ -22,6 +22,7 @@ public final class Planner {
     public static final int MISSION_BONUS = 700;
     private static final int VITAL_CAP = 899;
     private static final int FLEE_CAP = 999;
+    private static final String[] NPC_WORDS = {"shop", "merchant", "npc", "keeper", "villager"};
 
     public Goal decide(Blackboard bb) {
         if (!bb.enabled) return Goal.STOP;
@@ -144,12 +145,17 @@ public final class Planner {
         if (bb.map == null) return false;
         for (String item : bb.map.purchaseOrder) {
             Integer price = bb.map.prices.get(item);
-            if (price != null && bb.iron() >= price && bb.inventory.count(item) < targetCount(item)) return true;
+            if (price != null && bb.iron() >= price
+                    && bb.inventory.count(item) < targetCount(bb.map, item)) return true;
         }
         return false;
     }
 
-    private static int targetCount(String item) {
+    private static int targetCount(com.m3mo2.bwbot.api.MapProfile map, String item) {
+        if (map != null && map.bundleQty != null && map.bundleQty.containsKey(item)) {
+            Integer bundle = map.bundleQty.get(item);
+            if (bundle != null && bundle.intValue() > 0) return bundle.intValue();
+        }
         return isBlockItem(item) ? 16 : 1;
     }
 
@@ -185,11 +191,34 @@ public final class Planner {
         return false;
     }
 
+    /** True when this entity is a valid target: alive, not an NPC, and not on our team. */
+    public static boolean targetable(Blackboard bb, EntityView e) {
+        if (e == null || !e.isAlive()) return false;
+        String name = e.name();
+        if (name != null) {
+            String lower = name.toLowerCase(Locale.ROOT);
+            for (int i = 0; i < NPC_WORDS.length; i++) {
+                if (lower.contains(NPC_WORDS[i])) return false;
+            }
+        }
+        String myTeam = bb.self == null ? null : bb.self.team();
+        String otherTeam = e.team();
+        if (myTeam != null && otherTeam != null) {
+            return !myTeam.equals(otherTeam);
+        }
+        String myColour = bb.self == null ? null : bb.self.nameColour();
+        String otherColour = e.nameColour();
+        if (myColour != null && otherColour != null && myColour.equalsIgnoreCase(otherColour)) {
+            return false;
+        }
+        return true;
+    }
+
     public static EntityView nearestEnemy(Blackboard bb) {
         EntityView best = null;
         double bestD = Double.MAX_VALUE;
         for (EntityView e : bb.enemies) {
-            if (!e.isAlive()) continue;
+            if (!targetable(bb, e)) continue;
             double d = distance(bb, e);
             if (d < bestD) { bestD = d; best = e; }
         }

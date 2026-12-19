@@ -8,7 +8,7 @@ import com.m3mo2.bwbot.core.TaskState;
 public final class MoveToTask implements Task {
     private final int x, y, z;
     private final long deadlineTicks;
-    private final long startedAt;
+    private long startedAt;
     private boolean arrived;
 
     public MoveToTask(int x, int y, int z, long timeoutTicks) {
@@ -21,10 +21,10 @@ public final class MoveToTask implements Task {
 
     @Override public TaskState tick(Blackboard bb) {
         long now = bb.clock.tick();
-        if (now == startedAt) { /* no-op, keeps the field used */ }
+        if (startedAt < 0) startedAt = now;
         if (bb.actions.stepToward(x, y, z)) { arrived = true; return TaskState.DONE; }
         if (bb.actions.aimAt(x + 0.5, y, z + 0.5) == false) { /* aiming is best effort here */ }
-        if (startedAt > 0 && now - startedAt > deadlineTicks) { return TaskState.FAILED; }
+        if (now - startedAt > deadlineTicks) { return TaskState.FAILED; }
         return TaskState.RUNNING;
     }
 

@@ -17,4 +17,7 @@ public interface EntityView {
 
     /** Scoreboard team name when the server uses teams (same team = teammate, never a target). */
     default String team() { return null; }
+
+    /** Display-name chat colour code (e.g. "b") when the server has no scoreboard teams. */
+    default String nameColour() { return null; }
 }

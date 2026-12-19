@@ -32,15 +32,16 @@ public final class BotLoop {
         if (now - lastDecisionTick >= DECISION_PERIOD || current == null) {
             lastDecisionTick = now;
             Goal next = planner.decide(bb);
-            if (next != bb.activeGoal || current == null) {
+            boolean goalChanged = next != bb.activeGoal;
+            if (goalChanged || current == null) {
                 if (current != null) {
                     current.onExit(bb);
                     log.line("task " + current.id() + " -> " + next + " (goal change)");
                 }
+                if (goalChanged) failures = 0;
                 bb.activeGoal = next;
                 bb.activeGoalSince = now;
                 current = factory.create(next, bb);
-                failures = 0;
                 log.line("goal " + next + " at tick " + now);
             }
         }
@@ -52,6 +53,7 @@ public final class BotLoop {
             log.line("task " + current.id() + " done");
             current.onExit(bb);
             current = null;
+            failures = 0;
             return;
         }
         if (state == TaskState.FAILED) {

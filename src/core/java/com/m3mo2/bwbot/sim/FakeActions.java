@@ -100,13 +100,9 @@ public final class FakeActions implements Actions {
         int price = priceBox.intValue();
         if (inventory.count("iron_ingot") < price) return false;
         inventory.add("iron_ingot", -price);
-        if ("wool".equals(item)) {
-            inventory.add("wool", 16);
-        } else if (item.endsWith("_sword") || "sword".equals(item)) {
-            inventory.add(item, 1);
-        } else {
-            inventory.add(item, 1);
-        }
+        Integer bundle = map.bundleQty == null ? null : map.bundleQty.get(item);
+        int qty = bundle != null ? bundle.intValue() : ("wool".equals(item) ? 16 : 1);
+        inventory.add(item, qty);
         bought.add(item);
         return true;
     }
