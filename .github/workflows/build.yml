@@ -41,6 +41,10 @@ jobs:
             tools/v18
             tools/mcp
             tools/jdk8u512-b09
+            tools/fart.jar
+            tools/guava.jar
+            tools/lwjgl.jar
+            tools/lwjgl_util.jar
           key: toolchain-1.8-${{ hashFiles('tools/fetch-toolchain-1.8.sh', 'tools/build_maps18.py') }}
 
       - name: Fetch / rebuild the toolchain

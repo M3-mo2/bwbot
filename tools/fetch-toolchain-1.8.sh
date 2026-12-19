@@ -26,11 +26,17 @@ need curl; need unzip; need python3
 fetch_valid() {
   url="$1"; dest="$2"
   if [ -f "$dest" ] && unzip -tq "$dest" >/dev/null 2>&1; then return 0; fi
-  for attempt in 1 2 3 4; do
-    curl -fsSL --retry 3 -o "$dest" "$url" || true
+  # Maven Central rate-limits bursty runners (HTTP 429): try the Apache mirror as well and back off.
+  alt="$url"
+  case "$url" in
+    *repo1.maven.org*) alt=$(echo "$url" | sed 's#repo1.maven.org#repo.maven.apache.org#') ;;
+  esac
+  for attempt in 1 2 3 4 5; do
+    target="$url"; [ $((attempt % 2)) -eq 0 ] && target="$alt"
+    curl -fsSL --retry 2 --retry-delay 5 -o "$dest" "$target" || true
     if [ -f "$dest" ] && unzip -tq "$dest" >/dev/null 2>&1; then return 0; fi
-    echo "[toolchain] retry $attempt for $url" >&2
-    sleep 3
+    echo "[toolchain] retry $attempt for $target" >&2
+    sleep $((attempt * 5))
   done
   echo "[toolchain] ERROR: could not download $url" >&2
   return 1
