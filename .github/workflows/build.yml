@@ -35,6 +35,26 @@ jobs:
       - name: Verify behaviours and static checks
         run: ./verify.sh
 
+  # Full-match simulation: 20 deterministic seeds of the real core against a fake BedWars map.
+  simulation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Compile the core and run self-tests
+        run: ./build-core.sh
+      - name: Run full-match simulation (20 seeds)
+        run: ./tools/run-full-sim.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulation-report
+          path: build/sim-report.txt
+          if-no-files-found: error
+
   # The mod itself: hand-built 1.8 toolchain, compile, reobf, SRG verification, jar.
   mod:
     runs-on: ubuntu-latest

@@ -11,9 +11,22 @@ import com.m3mo2.bwbot.core.tasks.MoveAndFightTask;
 import com.m3mo2.bwbot.core.tasks.MoveToTask;
 import com.m3mo2.bwbot.core.tasks.SearchTask;
 import com.m3mo2.bwbot.core.tasks.StopTask;
+import com.m3mo2.bwbot.human.Humanizer;
+
+import java.util.Random;
 
 /** Maps a goal to its first task. As tasks land, this table is the only place that grows. */
 public final class TaskFactory {
+    private final Random rng;
+
+    public TaskFactory() {
+        this(new Random());
+    }
+
+    public TaskFactory(Random rng) {
+        this.rng = rng != null ? rng : new Random();
+    }
+
     public Task create(Goal goal, Blackboard bb) {
         switch (goal) {
             case STOP:
@@ -27,7 +40,7 @@ public final class TaskFactory {
             case BUY:
                 return new BuyTask();
             case FIGHT:
-                return new FightTask();
+                return new FightTask(new Humanizer(rng));
             case DEFEND_BED:
             case BUILD_DEFENCE:
                 return new DefendTask();
@@ -37,7 +50,7 @@ public final class TaskFactory {
             case COLLECT_EMERALD:
                 return new GetEmeraldTask();
             case RUSH_BED:
-                return new MoveAndFightTask();
+                return new MoveAndFightTask(new Humanizer(rng));
             default:
                 return new IdleTask(goal.name());
         }

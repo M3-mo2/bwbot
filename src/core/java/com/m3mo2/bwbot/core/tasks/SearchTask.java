@@ -12,7 +12,7 @@ import com.m3mo2.bwbot.core.model.BedStatus;
  * the bot walks a ring around spawn so the 40-block scan sees new columns instead of standing at base forever.
  */
 public final class SearchTask implements Task {
-    private static final int TIMEOUT_TICKS = 1000;
+    private static final int TIMEOUT_TICKS = 500;
 
     private int step;
     private int ticks;

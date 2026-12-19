@@ -9,6 +9,8 @@ public final class SimEnemy implements EntityView {
     private double z;
     private float health;
     private final String name;
+    private String team;
+    private String colour;
 
     public SimEnemy(String name, double x, double y, double z, float health) {
         this.name = name;
@@ -25,6 +27,11 @@ public final class SimEnemy implements EntityView {
     @Override public float health() { return health; }
     @Override public String heldItem() { return null; }
     @Override public boolean isAlive() { return health > 0f; }
+
+    @Override public String team() { return team; }
+    @Override public String nameColour() { return colour; }
+    public void setTeam(String team) { this.team = team; }
+    public void setNameColour(String colour) { this.colour = colour; }
 
     public void damage(float amount) {
         health = Math.max(0f, health - amount);

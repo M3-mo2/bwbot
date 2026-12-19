@@ -7,6 +7,8 @@ public final class SimSelf implements SelfView {
     private double y;
     private double z;
     private float health = 20f;
+    private String team;
+    private String colour;
 
     public SimSelf(double x, double y, double z) {
         this.x = x;
@@ -23,8 +25,12 @@ public final class SimSelf implements SelfView {
     @Override public boolean onGround() { return true; }
     @Override public boolean isSneaking() { return false; }
     @Override public int selectedSlot() { return 0; }
+    @Override public String team() { return team; }
+    @Override public String nameColour() { return colour; }
 
     public void set(float health) { this.health = health; }
+    public void setTeam(String team) { this.team = team; }
+    public void setNameColour(String colour) { this.colour = colour; }
 
     public void moveToBlock(int bx, int by, int bz) {
         this.x = bx + 0.5;
