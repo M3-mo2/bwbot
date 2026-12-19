@@ -15,8 +15,8 @@ import java.util.Random;
 public final class FightTask implements Task {
     private static final double MAX_RANGE = 6.0;
     /** 1.8 survival reach is 3.0 blocks; swinging from further away is a miss that still looks like a hit. */
-    private static final double ATTACK_REACH = 3.2;
-    private static final String[] WEAPONS = {"stone_sword", "iron_sword", "wooden_sword", "wood_sword",
+    static final double ATTACK_REACH = 3.2;
+    static final String[] WEAPONS = {"stone_sword", "iron_sword", "wooden_sword", "wood_sword",
             "golden_sword", "gold_sword", "diamond_sword"};
     private static final int LOST_TIMEOUT = 40;
     private static final int NO_HIT_TIMEOUT = 40;

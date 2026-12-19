@@ -20,6 +20,7 @@ import com.m3mo2.bwbot.core.model.WorldModel;
 import com.m3mo2.bwbot.core.tasks.BuyTask;
 import com.m3mo2.bwbot.core.tasks.DefendTask;
 import com.m3mo2.bwbot.core.tasks.FightTask;
+import com.m3mo2.bwbot.core.tasks.MoveAndFightTask;
 import com.m3mo2.bwbot.core.tasks.MoveToTask;
 import com.m3mo2.bwbot.core.tasks.SearchTask;
 import com.m3mo2.bwbot.human.Humanizer;
@@ -381,6 +382,43 @@ public final class ScenarioSelfTest {
         Goal gatherGoal = planner.decide(goneGather);
         check("S2 bed GONE, no enemy bed, cannot afford sword -> GATHER", gatherGoal == Goal.GATHER,
                 "goal=" + gatherGoal);
+
+        SInventory goneSwordInv = new SInventory();
+        goneSwordInv.set("stone_sword", 1);
+        Blackboard goneSearch = board(clock, world, self, goneSwordInv, new SActions(clock), profile());
+        goneSearch.bed = new Vec(4, 64, 4);
+        goneSearch.bedStatus = BedStatus.GONE;
+        Goal searchGoal = planner.decide(goneSearch);
+        check("S2 bed GONE + sword + no enemyBeds -> SEARCH (not IDLE_AT_BASE)",
+                searchGoal == Goal.SEARCH && planner.score(goneSearch, Goal.SEARCH) == 250,
+                "goal=" + searchGoal + " score=" + planner.score(goneSearch, Goal.SEARCH));
+
+        SWorld searchWorld = new SWorld();
+        searchWorld.floor(0, 20, -10, 10, 63);
+        SSelf searchSelf = new SSelf(0.5, 64, 0.5);
+        SClock searchClock = new SClock();
+        SActions searchActions = new SActions(searchClock);
+        SInventory searchInv = new SInventory();
+        searchInv.set("stone_sword", 1);
+        Blackboard searchBb = board(searchClock, searchWorld, searchSelf, searchInv, searchActions, profile());
+        searchBb.bed = new Vec(4, 64, 4);
+        searchBb.bedStatus = BedStatus.GONE;
+        searchBb.generator = new Vec(2, 64, 0);
+        searchBb.shop = new Vec(-6, 64, 0);
+        searchBb.model = WorldModel.scan(searchWorld, new Vec(0, 64, 0),
+                Collections.<EntityView>emptyList(), 30);
+        TaskState searchState = new SearchTask().tick(searchBb);
+        int sx = -1, sz = 0;
+        if (!searchActions.steps.isEmpty()) {
+            String[] parts = searchActions.steps.get(0).split(",");
+            sx = Integer.parseInt(parts[0]);
+            sz = Integer.parseInt(parts[2]);
+        }
+        check("S2 bed GONE search scouts the farthest corner/ring point from spawn",
+                searchState == TaskState.RUNNING && !searchActions.steps.isEmpty()
+                        && sx == 15 && Math.abs(sz) == 5,
+                "state=" + searchState + " step=" + (searchActions.steps.isEmpty()
+                        ? "-" : searchActions.steps.get(0)));
     }
 
     private static void s3() {
@@ -571,6 +609,63 @@ public final class ScenarioSelfTest {
                 "enemyBeds=" + bedModel.enemyBeds);
     }
 
+    private static void s7() {
+        SClock clock = new SClock();
+        SWorld world = new SWorld();
+        world.floor(-10, 10, -10, 10, 63);
+        SSelf self = new SSelf(0.5, 64, 0.5);
+        SActions actions = new SActions(clock);
+        Blackboard bb = board(clock, world, self, new SInventory(), actions, profile());
+        bb.bed = new Vec(4, 64, 4);
+        bb.bedStatus = BedStatus.GONE;
+        bb.enemyBeds.add(new Vec(4, 64, 0));
+        SEntity enemy = new SEntity("rival", 5.5, 64, 0.5, 10f, "red", null);
+        bb.enemies.add(enemy);
+        MoveAndFightTask rush = new MoveAndFightTask(new Humanizer(new Random(42L)));
+        for (int i = 0; i < 20; i++) {
+            rush.tick(bb);
+            clock.advance(1);
+        }
+        boolean swordHeld = false;
+        for (String held : actions.holds) {
+            if (held != null && held.endsWith("_sword")) swordHeld = true;
+        }
+        check("S7 rush holds a sword", swordHeld, "holds=" + actions.holds);
+        check("S7 rush no attack while enemy is 5 blocks away",
+                actions.attackTicks.isEmpty(),
+                "attacks=" + actions.attackTicks.size());
+        check("S7 rush walks toward the enemy bed", !actions.steps.isEmpty()
+                        && "4,64,0".equals(actions.steps.get(0)),
+                "steps=" + actions.steps);
+
+        enemy.x = 2.5;
+        for (int i = 0; i < 90; i++) {
+            rush.tick(bb);
+            clock.advance(1);
+        }
+        long minGap = Long.MAX_VALUE;
+        for (int i = 1; i < actions.attackTicks.size(); i++) {
+            long gap = actions.attackTicks.get(i).longValue() - actions.attackTicks.get(i - 1).longValue();
+            if (gap < minGap) minGap = gap;
+        }
+        check("S7 rush attacks within reach with >= 10 tick gaps",
+                actions.attackTicks.size() >= 2 && minGap >= 10,
+                "attacks=" + actions.attackTicks.size() + " minGap=" + minGap);
+
+        SActions unarmed = new SActions(clock);
+        unarmed.holdEnabled = false;
+        Blackboard unarmedBb = board(clock, world, self, new SInventory(), unarmed, profile());
+        unarmedBb.bedStatus = BedStatus.GONE;
+        unarmedBb.enemyBeds.add(new Vec(4, 64, 0));
+        unarmedBb.enemies.add(new SEntity("rival", 2.0, 64, 0.5, 10f, "red", null));
+        MoveAndFightTask unarmedRush = new MoveAndFightTask(new Humanizer(new Random(42L)));
+        TaskState unarmedState = unarmedRush.tick(unarmedBb);
+        check("S7 rush without a sword fails instead of punching",
+                unarmedState == TaskState.FAILED && "no sword".equals(unarmedRush.failure())
+                        && unarmed.attackTicks.isEmpty(),
+                "state=" + unarmedState + " reason=" + unarmedRush.failure());
+    }
+
     private static void stability() {
         SClock clock = new SClock();
         SWorld airWorld = new SWorld();
@@ -620,6 +715,7 @@ public final class ScenarioSelfTest {
         s4();
         s5();
         s6();
+        s7();
         stability();
         return failures;
     }

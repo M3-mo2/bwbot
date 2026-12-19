@@ -4,6 +4,7 @@ import com.m3mo2.bwbot.api.EntityView;
 import com.m3mo2.bwbot.api.SelfView;
 import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
+import com.m3mo2.bwbot.core.NpcNames;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,8 +18,6 @@ import java.util.Locale;
 public final class MapDiscovery {
     // Marker blocks that typically surround a 1.8 bedwars generator.
     private static final String[] GENERATOR_MARKERS = {"spawner", "redstone", "glass", "hay"};
-    // Name fragments that identify a shop keeper without depending on a server-specific entity id.
-    private static final String[] SHOP_WORDS = {"shop", "merchant", "villager", "npc"};
     // Floating drops above spawn are named after their item; these words catch common generator loot.
     private static final String[] FLOATING_ITEM_WORDS = {
             "item", "ingot", "iron", "gold", "diamond", "emerald"
@@ -164,8 +163,7 @@ public final class MapDiscovery {
             if (e == null || !e.isAlive()) continue;
             String name = e.name();
             if (name == null) continue;
-            String lower = name.toLowerCase(Locale.ROOT);
-            if (!containsAny(lower, SHOP_WORDS)) continue;
+            if (!NpcNames.isNpc(name)) continue;
             double d = distance(e, self);
             if (d <= radius && d < bestDistance) {
                 bestDistance = d;
@@ -179,7 +177,7 @@ public final class MapDiscovery {
                 if (e == null || !e.isAlive()) continue;
                 String name = e.name();
                 if (name == null) continue;
-                if (!name.toLowerCase(Locale.ROOT).contains("villager")) continue;
+                if (!NpcNames.isNpc(name)) continue;
                 double bx = e.x() - out.bed.x;
                 double by = e.y() - out.bed.y;
                 double bz = e.z() - out.bed.z;

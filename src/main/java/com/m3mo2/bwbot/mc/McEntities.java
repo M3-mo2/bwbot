@@ -1,6 +1,7 @@
 package com.m3mo2.bwbot.mc;
 
 import com.m3mo2.bwbot.api.EntityView;
+import com.m3mo2.bwbot.core.NpcNames;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
@@ -20,9 +21,6 @@ public final class McEntities {
     private McEntities() {
     }
 
-    /** Name fragments that mean "this is a server NPC (shop keeper, hologram holder)", never a target. */
-    private static final String[] NPC_WORDS = {"shop", "merchant", "npc", "keeper", "villager"};
-
     public static List<EntityView> visiblePlayers(World world, final EntityPlayer self) {
         List<EntityView> out = new ArrayList<EntityView>();
         if (world == null || world.playerEntities == null) return out;
@@ -40,12 +38,7 @@ public final class McEntities {
             if (self != null && (player == self || player.getEntityId() == self.getEntityId())) continue;
             String pname = player.getName();
             if (pname == null) continue;
-            String lowerName = pname.toLowerCase(java.util.Locale.ROOT);
-            boolean npc = false;
-            for (int i = 0; i < NPC_WORDS.length; i++) {
-                if (lowerName.contains(NPC_WORDS[i])) { npc = true; break; }
-            }
-            if (npc) continue;
+            if (NpcNames.isNpc(pname)) continue;
             Team otherTeam = board == null ? null : board.getPlayersTeam(pname);
             String otherTeamName = otherTeam == null ? null : otherTeam.getRegisteredName();
             // Same scoreboard team as the bot = teammate (they wear our colour). Never target them.

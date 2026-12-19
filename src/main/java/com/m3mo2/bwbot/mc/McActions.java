@@ -3,6 +3,7 @@ package com.m3mo2.bwbot.mc;
 import com.m3mo2.bwbot.api.Actions;
 import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
+import com.m3mo2.bwbot.core.PurchaseConfirmation;
 import com.m3mo2.bwbot.nav.Pathfinder;
 import com.m3mo2.bwbot.nav.Step;
 import net.minecraft.client.Minecraft;
@@ -40,7 +41,7 @@ public final class McActions implements Actions {
     private static final long ERROR_LOG_PERIOD = 100L;
     private static final int SHOP_OPEN_WAIT_TICKS = 15;
     private static final int SHOP_OPEN_MAX_ATTEMPTS = 3;
-    private static final int BUY_CONFIRM_TICKS = 5;
+    private static final int BUY_CONFIRM_TICKS = 15;
     private static final Logger LOG = Logger.getLogger("bwbot");
 
     private final Minecraft mc;
@@ -84,11 +85,9 @@ public final class McActions implements Actions {
     private boolean shopAttemptActive;
     private int shopAttemptNumber;
     private long shopAttemptTick;
-    private boolean buyPending;
+    private final PurchaseConfirmation purchase = new PurchaseConfirmation(BUY_CONFIRM_TICKS);
     private String buyPendingItem;
     private String buyPendingNorm;
-    private int buyPendingBefore;
-    private long buyPendingTick;
 
     public McActions(Minecraft mc, WorldView world) {
         this.mc = mc;
@@ -481,23 +480,23 @@ public final class McActions implements Actions {
                 logBuy(item, "slot not found");
                 return false;
             }
-            if (buyPending) {
-                if (tick - buyPendingTick < BUY_CONFIRM_TICKS) {
+            if (purchase.isPending()) {
+                int after = inventoryView.count(buyPendingNorm);
+                PurchaseConfirmation.Result result = purchase.poll(tick, after);
+                if (result == PurchaseConfirmation.Result.PENDING) {
                     return false;
                 }
                 EntityPlayerSP player = player();
                 if (player != null) {
                     player.closeScreen();
                 }
-                int after = inventoryView.count(buyPendingNorm);
-                int before = buyPendingBefore;
                 String bought = buyPendingItem;
                 clearBuyPending();
-                if (after <= before) {
-                    logBuy(bought, "refused");
-                    return false;
+                if (result == PurchaseConfirmation.Result.SUCCESS) {
+                    return true;
                 }
-                return true;
+                logBuy(bought, "refused");
+                return false;
             }
             GuiScreen screen = mc.currentScreen;
             if (!(screen instanceof GuiContainer)) {
@@ -557,15 +556,15 @@ public final class McActions implements Actions {
                 return false;
             }
             int before = inventoryView.count(normalized);
-            controller.windowClick(container.windowId, match.slotNumber, 0, 0, player);
-            buyPending = true;
+            if (!purchase.begin(tick, before)) {
+                return false;
+            }
             buyPendingItem = item;
             buyPendingNorm = normalized;
-            buyPendingBefore = before;
-            buyPendingTick = tick;
+            controller.windowClick(container.windowId, match.slotNumber, 0, 0, player);
             return false;
         } catch (Throwable t) {
-            String failedItem = buyPending ? buyPendingItem : item;
+            String failedItem = purchase.isPending() ? buyPendingItem : item;
             if (failedItem == null) failedItem = "null";
             clearBuyPending();
             logBuy(failedItem, "refused");
@@ -576,7 +575,7 @@ public final class McActions implements Actions {
 
     @Override
     public boolean buyPending() {
-        return buyPending;
+        return purchase.isPending();
     }
 
     /** Position of the discovered shop keeper, used by {@link #openShop()}. */
@@ -710,11 +709,9 @@ public final class McActions implements Actions {
     }
 
     private void clearBuyPending() {
-        buyPending = false;
+        purchase.clear();
         buyPendingItem = null;
         buyPendingNorm = null;
-        buyPendingBefore = 0;
-        buyPendingTick = 0L;
     }
 
     private static String stripColorCodes(String text) {
@@ -765,7 +762,7 @@ public final class McActions implements Actions {
             jumpOneShot = false;
             useOneShot = false;
             attackOneShot = false;
-            boolean wasBuying = buyPending;
+            boolean wasBuying = purchase.isPending();
             clearBuyPending();
             resetShopOpen();
             if (wasBuying) {

@@ -5,6 +5,7 @@ import com.m3mo2.bwbot.core.Blackboard;
 import com.m3mo2.bwbot.core.Task;
 import com.m3mo2.bwbot.core.TaskState;
 import com.m3mo2.bwbot.core.Walk;
+import com.m3mo2.bwbot.core.model.BedStatus;
 
 /**
  * When discovery has not found the generator (or the shop, with 12 iron in the pocket and nowhere to spend it),
@@ -25,9 +26,14 @@ public final class SearchTask implements Task {
             failure = "search timeout";
             return TaskState.FAILED;
         }
-        boolean genKnown = bb.generator != null || (bb.map != null && bb.map.teamGenerator != null);
-        boolean shopKnown = bb.shop != null || (bb.map != null && bb.map.shopKeeper != null);
-        if (shopKnown || (genKnown && bb.iron() < 12)) return TaskState.DONE;
+        boolean gone = bb.bedStatus == BedStatus.GONE;
+        if (gone) {
+            if (bb.enemyBeds != null && !bb.enemyBeds.isEmpty()) return TaskState.DONE;
+        } else {
+            boolean genKnown = bb.generator != null || (bb.map != null && bb.map.teamGenerator != null);
+            boolean shopKnown = bb.shop != null || (bb.map != null && bb.map.shopKeeper != null);
+            if (shopKnown || (genKnown && bb.iron() < 12)) return TaskState.DONE;
+        }
 
         Vec spawn = bb.map == null ? null : bb.map.spawn;
         if (spawn == null) {
@@ -35,6 +41,7 @@ public final class SearchTask implements Task {
                     (int) Math.floor(bb.self.z()));
         }
         int[][] points = scoutPoints(bb, spawn);
+        if (gone) points = farthestFromSpawnFirst(bb, points, spawn);
         int k = step % points.length;
         int tx = points[k][0], tz = points[k][1];
         Vec stand = Walk.near(bb.world, tx, spawn.y, tz, 4);
@@ -49,6 +56,39 @@ public final class SearchTask implements Task {
         }
         bb.actions.stepToward(stand.x, stand.y, stand.z);
         return TaskState.RUNNING;
+    }
+
+    /** With our bed gone, walk outward first: the farthest scout point is the likeliest way to other islands. */
+    private static int[][] farthestFromSpawnFirst(Blackboard bb, int[][] points, Vec spawn) {
+        int[][] sorted = new int[points.length][];
+        for (int i = 0; i < points.length; i++) sorted[i] = points[i];
+        Vec toward = bb.model == null ? null : bb.model.midPoint();
+        for (int i = 0; i < sorted.length; i++) {
+            for (int j = i + 1; j < sorted.length; j++) {
+                if (farther(sorted[j], sorted[i], spawn, toward)) {
+                    int[] tmp = sorted[i];
+                    sorted[i] = sorted[j];
+                    sorted[j] = tmp;
+                }
+            }
+        }
+        return sorted;
+    }
+
+    private static boolean farther(int[] a, int[] b, Vec spawn, Vec toward) {
+        long da = dist2(a, spawn);
+        long db = dist2(b, spawn);
+        if (da != db) return da > db;
+        if (toward == null) return false;
+        long ta = Math.abs(a[0] - toward.x) + Math.abs(a[1] - toward.z);
+        long tb = Math.abs(b[0] - toward.x) + Math.abs(b[1] - toward.z);
+        return ta < tb;
+    }
+
+    private static long dist2(int[] p, Vec origin) {
+        long dx = p[0] - origin.x;
+        long dz = p[1] - origin.z;
+        return dx * dx + dz * dz;
     }
 
     /** Corners and edge midpoints of our island (from the world model), or a 9-block ring around spawn. */

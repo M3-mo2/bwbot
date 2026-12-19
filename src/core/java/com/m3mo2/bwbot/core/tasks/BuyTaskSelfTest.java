@@ -8,6 +8,7 @@ import com.m3mo2.bwbot.api.SelfView;
 import com.m3mo2.bwbot.api.Vec;
 import com.m3mo2.bwbot.api.WorldView;
 import com.m3mo2.bwbot.core.Blackboard;
+import com.m3mo2.bwbot.core.PurchaseConfirmation;
 import com.m3mo2.bwbot.core.TaskState;
 
 import java.util.Arrays;
@@ -52,7 +53,7 @@ public final class BuyTaskSelfTest {
         void set(String item, int n) { items.put(item, n); }
     }
 
-    static final class FakeActions implements Actions {
+    static class FakeActions implements Actions {
         int stepCalls;
         int lastX, lastY, lastZ;
         int openShopCalls;
@@ -83,6 +84,32 @@ public final class BuyTaskSelfTest {
             return openShopResult;
         }
         @Override public void releaseAll() { releaseCalls++; }
+    }
+
+    static final class PendingActions extends FakeActions {
+        final FakeClock clock;
+        final FakeInventory inv;
+        final PurchaseConfirmation confirm = new PurchaseConfirmation(15);
+        int windowClicks;
+
+        PendingActions(FakeClock clock, FakeInventory inv) {
+            this.clock = clock;
+            this.inv = inv;
+        }
+
+        @Override public boolean buy(String item) {
+            if (confirm.isPending()) {
+                PurchaseConfirmation.Result r = confirm.poll(clock.tick(), inv.count(item));
+                return r == PurchaseConfirmation.Result.SUCCESS;
+            }
+            if (!confirm.begin(clock.tick(), inv.count(item))) return false;
+            windowClicks++;
+            return false;
+        }
+
+        @Override public boolean buyPending() {
+            return confirm.isPending();
+        }
     }
 
     private static void check(String what, boolean ok, String detail) {
@@ -264,6 +291,42 @@ public final class BuyTaskSelfTest {
         check("returns FAILED after 300 idle ticks",
                 stateE == TaskState.FAILED && "shop timeout".equals(taskE.failure()),
                 "state=" + stateE + " reason=" + taskE.failure());
+
+        FakeClock clockP = new FakeClock();
+        FakeSelf selfP = new FakeSelf();
+        selfP.x = shop.x; selfP.y = shop.y; selfP.z = shop.z;
+        FakeInventory invP = new FakeInventory();
+        invP.set("iron_ingot", 4);
+        PendingActions actionsP = new PendingActions(clockP, invP);
+        actionsP.openShopResult = true;
+        Blackboard bbP = board(clockP, selfP, invP, actionsP, shop);
+        BuyTask taskP = new BuyTask();
+        TaskState stateP = TaskState.RUNNING;
+        boolean pendingSeen = false;
+        for (int t = 0; t <= 9; t++) {
+            if (t == 9) invP.set("wool", 16);
+            stateP = taskP.tick(bbP);
+            pendingSeen |= actionsP.buyPending();
+            clockP.advance(1);
+        }
+        check("pending purchase becomes success when the count rises on tick 9 (fake clock)",
+                stateP == TaskState.DONE && pendingSeen && actionsP.windowClicks == 1,
+                "state=" + stateP + " pendingSeen=" + pendingSeen
+                        + " clicks=" + actionsP.windowClicks);
+        check("pending purchase never sends a second windowClick",
+                actionsP.windowClicks == 1 && !actionsP.buyPending(),
+                "clicks=" + actionsP.windowClicks + " pending=" + actionsP.buyPending());
+
+        PurchaseConfirmation confirm = new PurchaseConfirmation(15);
+        confirm.begin(0, 0);
+        boolean stayedPending = true;
+        for (int t = 1; t <= 14; t++) {
+            if (confirm.poll(t, 0) != PurchaseConfirmation.Result.PENDING) stayedPending = false;
+        }
+        PurchaseConfirmation.Result timedOut = confirm.poll(15, 0);
+        check("pending purchase is refused after 15 ticks with no change",
+                stayedPending && timedOut == PurchaseConfirmation.Result.REFUSED,
+                "pending=" + stayedPending + " result=" + timedOut);
 
         return failures;
     }

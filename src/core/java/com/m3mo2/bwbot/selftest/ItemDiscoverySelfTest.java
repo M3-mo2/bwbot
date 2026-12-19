@@ -5,6 +5,7 @@ import com.m3mo2.bwbot.api.SelfView;
 import com.m3mo2.bwbot.api.WorldView;
 import com.m3mo2.bwbot.discovery.DiscoveredMap;
 import com.m3mo2.bwbot.discovery.MapDiscovery;
+import com.m3mo2.bwbot.core.NpcNames;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,7 +68,23 @@ public final class ItemDiscoverySelfTest {
         DiscoveredMap d4 = new MapDiscovery().discover(new Flat(), new Me(), npc2, 20);
         if (d4.shopKeeper != null) System.out.println("PASS  an NPC named 'Item Shop' is found " + d4.shopKeeper);
         else { failures++; System.out.println("FAIL  named shop NPC not found"); }
+
+        expectIsNpc("Item Shop", true);
+        expectIsNpc("Villager", true);
+        expectIsNpc("npcslayer", false);
+        expectIsNpc("shopkeeper1", false);
+        expectIsNpc("[Shop] Keeper", true);
         return failures;
+    }
+
+    private static void expectIsNpc(String name, boolean want) {
+        boolean got = NpcNames.isNpc(name);
+        if (got == want) {
+            System.out.println("PASS  isNpc(\"" + name + "\") is " + want);
+        } else {
+            failures++;
+            System.out.println("FAIL  isNpc(\"" + name + "\") wanted " + want + " got " + got);
+        }
     }
 
     public static void main(String[] args) {
