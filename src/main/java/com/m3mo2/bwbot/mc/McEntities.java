@@ -1,7 +1,10 @@
 package com.m3mo2.bwbot.mc;
 
 import com.m3mo2.bwbot.api.EntityView;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.scoreboard.Scoreboard;
@@ -63,6 +66,50 @@ public final class McEntities {
             });
         }
         return out;
+    }
+
+    /**
+     * Non-player "talking" entities: villagers, NPC stand-ins and named armour stands. On many bedwars servers the
+     * shop keeper is a plain {@link EntityVillager} (Citizens is not installed), so it never showed up in the
+     * player list and discovery could not find the shop at all.
+     */
+    public static List<EntityView> visibleNpcs(World world, EntityPlayer self, double radius) {
+        List<EntityView> out = new ArrayList<EntityView>();
+        if (world == null || self == null || world.loadedEntityList == null) return out;
+        double r2 = radius * radius;
+        for (Object entry : world.loadedEntityList) {
+            if (!(entry instanceof EntityLivingBase)) continue;
+            EntityLivingBase living = (EntityLivingBase) entry;
+            if (living == self || living.isDead) continue;
+            boolean villager = living instanceof EntityVillager;
+            String custom = null;
+            try {
+                custom = living.getCustomNameTag();
+            } catch (Throwable ignored) {
+            }
+            boolean namedStand = living.getClass().getSimpleName().contains("ArmorStand")
+                    && custom != null && custom.length() > 0;
+            if (!villager && !namedStand) continue;
+            double dx = living.posX - self.posX, dy = living.posY - self.posY, dz = living.posZ - self.posZ;
+            if (dx * dx + dy * dy + dz * dz > r2) continue;
+            String label = custom != null && custom.length() > 0 ? custom : "Villager";
+            out.add(new NpcView(living, label));
+        }
+        return out;
+    }
+
+    private static final class NpcView implements EntityView {
+        private final EntityLivingBase entity;
+        private final String label;
+
+        NpcView(EntityLivingBase entity, String label) { this.entity = entity; this.label = label; }
+        @Override public String name() { return label; }
+        @Override public double x() { return entity.posX; }
+        @Override public double y() { return entity.posY; }
+        @Override public double z() { return entity.posZ; }
+        @Override public float health() { return 0f; }
+        @Override public String heldItem() { return null; }
+        @Override public boolean isAlive() { return !entity.isDead; }
     }
 
     /** Dropped items around the player, named "item.<display name>": the generator and emerald signals. */

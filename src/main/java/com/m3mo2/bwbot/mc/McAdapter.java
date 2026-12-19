@@ -55,6 +55,7 @@ public final class McAdapter {
     private final McActions actions = new McActions(mc, worldView);
     private final MapDiscovery discovery = new MapDiscovery();
     private final List<EntityView> itemViews = new ArrayList<EntityView>();
+    private final List<EntityView> npcViews = new ArrayList<EntityView>();
     private final Log log = new Log() {
         @Override
         public void line(String text) {
@@ -440,11 +441,14 @@ public final class McAdapter {
         bb.enemies.addAll(visible);
         itemViews.clear();
         itemViews.addAll(McEntities.visibleItems(mc.theWorld, mc.thePlayer, 48.0D));
+        npcViews.clear();
+        npcViews.addAll(McEntities.visibleNpcs(mc.theWorld, mc.thePlayer, 48.0D));
     }
 
     /** Players + dropped items: discovery and the world model read both (generator loot, emerald drops). */
     private List<EntityView> allEntities() {
         List<EntityView> all = new ArrayList<EntityView>(bb.enemies);
+        all.addAll(npcViews);
         all.addAll(itemViews);
         return all;
     }

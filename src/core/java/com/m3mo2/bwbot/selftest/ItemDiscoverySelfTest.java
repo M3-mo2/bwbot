@@ -56,6 +56,17 @@ public final class ItemDiscoverySelfTest {
         DiscoveredMap d2 = new MapDiscovery().discover(new Flat(), new Me(), scattered, 20);
         if (d2.generator != null) System.out.println("PASS  scattered drops still give a drop site " + d2.generator);
         else { failures++; System.out.println("FAIL  scattered drops gave no generator"); }
+        List<EntityView> npc = new ArrayList<EntityView>();
+        npc.add(new Item("Villager", -6.5, 64.0, 2.5));
+        DiscoveredMap d3 = new MapDiscovery().discover(new Flat(), new Me(), npc, 20);
+        if (d3.shopKeeper != null) System.out.println("PASS  a plain villager (no Citizens NPC) is found as the shop " + d3.shopKeeper);
+        else { failures++; System.out.println("FAIL  villager shop not found"); }
+
+        List<EntityView> npc2 = new ArrayList<EntityView>();
+        npc2.add(new Item("Item Shop", 8.5, 64.0, -3.5));
+        DiscoveredMap d4 = new MapDiscovery().discover(new Flat(), new Me(), npc2, 20);
+        if (d4.shopKeeper != null) System.out.println("PASS  an NPC named 'Item Shop' is found " + d4.shopKeeper);
+        else { failures++; System.out.println("FAIL  named shop NPC not found"); }
         return failures;
     }
 

@@ -181,6 +181,16 @@ public final class SelfTest {
                 "north", noGenPrices, Arrays.asList("wool"));
         expect("12 iron and no shop -> search for the shop", noShop, Goal.SEARCH);
 
+        Blackboard searchDone = board(new FakeSelf(), new FakeInventory(), new FakeActions());
+        searchDone.shop = new Vec(-6, 64, 0);
+        com.m3mo2.bwbot.core.TaskState searchState = new com.m3mo2.bwbot.core.tasks.SearchTask().tick(searchDone);
+        if (searchState == com.m3mo2.bwbot.core.TaskState.DONE) {
+            System.out.println("PASS  search ends as soon as the shop is known");
+        } else {
+            failures++;
+            System.out.println("FAIL  search with shop known: " + searchState);
+        }
+
         FakeActions offActions = new FakeActions();
         Blackboard off = board(new FakeSelf(), new FakeInventory(), offActions);
         off.enabled = false;
